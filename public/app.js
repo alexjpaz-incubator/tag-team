@@ -22,6 +22,8 @@ const svg = (id) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><u
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const nameOf = (label) => label.name || 'Write-in';
 const setById = (id) => sets.find((set) => set.id === id);
+// The address a set's QR codes are made from: its own, or else the one for every set.
+const templateOf = (set) => set.qr_template || settings.qr_template;
 const iconSvg = (name) => { const icon = ICONS[name] ?? ICONS.tag; return `<svg viewBox="0 0 ${icon.box ?? 24} ${icon.box ?? 24}" fill="currentColor" aria-hidden="true"><path d="${icon.d}"/></svg>`; };
 
 // A label as it prints, shrunk to `width` pixels across at most.
@@ -61,6 +63,7 @@ async function render({ fresh = true } = {}) {
   if (query.trim()) findPage();
   else if (page === 'set' && setById(id)) setPage(setById(id));
   else if (page === 'print') printPage();
+  else if (page === 'settings') settingsPage();
   else home();
   scrollTo(0, 0);
 }
@@ -127,6 +130,10 @@ function setPage(set) {
     <a class="link" href="#/">${svg('back')}Sets</a>
     <div class="top"><h1>${esc(set.name)}</h1><button type="button" class="btn small" data-rename>${svg('pencil')}Rename</button></div>
     <p class="muted">${set.labels.length ? `${count(set.labels.length, 'label')}. Tap one to change it.` : 'No labels here yet. Add the first one.'}</p>
+    <div class="panel">
+      <div><strong>QR codes</strong><p class="muted fine clip">${set.qr_template ? esc(set.qr_template) : settings.qr_template ? `The address for every set: ${esc(settings.qr_template)}` : 'No address yet, so no codes.'}</p></div>
+      <button type="button" class="btn small" data-qr-set>${set.qr_template ? 'Change' : 'Set one'}</button>
+    </div>
     <ul class="labels">${set.labels.map((label) => `
       <li><button type="button" data-edit="${label.id}" aria-label="Change ${esc(nameOf(label))}">${shown(label, 'wide', each)}</button></li>`).join('')}</ul>
     <details><summary>More</summary>
@@ -166,8 +173,26 @@ const renameSet = (set) => ask('Rename the set', 'Name', set.name, 'Save', (name
   render();
 }));
 
+// The sheet for the address this set's QR codes are made from.
+function qrSet(set) {
+  sheet.innerHTML = `<form method="dialog"><h2>QR codes for ${esc(set.name)}</h2>
+    <label class="field" for="set-template">Address</label>
+    <input type="text" inputmode="url" id="set-template" maxlength="500" value="${esc(set.qr_template)}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://example.com/find?q={name}">
+    <p class="muted fine" style="margin-top: 6px">The code of each label in this set is made from this. Write <code>{name}</code>, <code>{set}</code> or <code>{id}</code> where the label's name, the set's name or the label's own id goes. ${settings.qr_template ? 'Leave it empty to use the address for every set, from the settings.' : 'Leave it empty for no codes.'} A label can also have an address of its own.</p>
+    <button class="btn primary wide">Save</button><button type="button" class="btn wide" data-close>Cancel</button></form>`;
+  sheet.querySelector('form').onsubmit = (event) => {
+    event.preventDefault();
+    change(async () => {
+      const { set: saved } = await api(`/api/sets/${set.id}`, { method: 'PUT', json: { qr_template: $('set-template').value } });
+      toast(saved.qr_template ? 'Saved the address' : 'Removed the address');
+      render();
+    });
+  };
+  sheet.showModal();
+}
+
 const copySet = (set) => change(async () => {
-  const { set: copy } = await api('/api/sets', { method: 'POST', json: { name: `${set.name} copy`.slice(0, 60), labels: set.labels, at: sets.indexOf(set) + 1 } });
+  const { set: copy } = await api('/api/sets', { method: 'POST', json: { name: `${set.name} copy`.slice(0, 60), qr_template: set.qr_template, labels: set.labels, at: sets.indexOf(set) + 1 } });
   toast(`Copied ${set.name}`);
   location.hash = `#/set/${copy.id}`;
 });
@@ -178,7 +203,7 @@ const deleteSet = (set) => change(async () => {
   location.hash = '#/';
   toast(`Deleted ${set.name}`, {
     undo: () => change(async () => {
-      await api('/api/sets', { method: 'POST', json: { name: set.name, labels: set.labels, at } });
+      await api('/api/sets', { method: 'POST', json: { name: set.name, qr_template: set.qr_template, labels: set.labels, at } });
       toast(`Put back ${set.name}`);
       render();
     }),
@@ -206,7 +231,7 @@ function editLabel(set, label) {
   const close = () => contrast(draft.block, draft.ground) < 4.5;
   // The code this label would print, with the address it holds beside it.
   const code = () => {
-    const url = linkFor(draft, set.name, settings.qr_template);
+    const url = linkFor(draft, set.name, templateOf(set));
     if (!url) return '';
     const drawn = qrSvg(url, 72);
     return drawn ? `${drawn}<span class="muted fine">${esc(url)}</span>` : '<span class="fine" style="color: var(--warn)">That address is too long for a QR code. Shorten it.</span>';
@@ -238,7 +263,7 @@ function editLabel(set, label) {
     <select id="pattern">${Object.entries(PATTERNS).map(([key, name]) => `<option value="${key}" ${key === draft.pattern ? 'selected' : ''}>${name}</option>`).join('')}</select>
     <label class="field" for="link">Address for its QR code</label>
     <input type="text" inputmode="url" id="link" maxlength="500" value="${esc(draft.link ?? '')}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…">
-    <p class="muted fine" style="margin-top: 4px">${settings.qr_template ? 'Leave it empty to use the address from the settings.' : 'Leave it empty for no code, or set one address for every label in the settings (the menu button).'}</p>
+    <p class="muted fine" style="margin-top: 4px">${templateOf(set) ? "Leave it empty to use this set's address." : 'Leave it empty for no code, or set one address for the whole set on its page.'}</p>
     <div class="qr-now" id="qr-now">${code()}</div>
     <button class="btn primary wide">${isNew ? 'Add the label' : 'Save'}</button>
     ${isNew ? '' : `<div class="row" style="margin-top: 10px">
@@ -330,7 +355,7 @@ function editLabel(set, label) {
 // ---------- print ----------
 
 // The picked labels, each with the address its QR code would hold.
-const chosen = () => sets.flatMap((set) => set.labels.filter((label) => picked.has(label.id)).map((label) => ({ ...label, url: linkFor(label, set.name, settings.qr_template) })));
+const chosen = () => sets.flatMap((set) => set.labels.filter((label) => picked.has(label.id)).map((label) => ({ ...label, url: linkFor(label, set.name, templateOf(set)) })));
 // What this kind of sheet does about QR codes, given what was asked for.
 const qrFor = (f) => ((print.qr === 'box' && f.box) || (print.qr === 'code' && f.code) ? print.qr : '');
 const SHOW_PAGES = 3;
@@ -399,7 +424,7 @@ function updatePrint() {
   const bare = qr === 'code' ? labels.filter((label) => !label.url).length : 0;
   $('qr-note').hidden = !bare;
   $('qr-note').textContent = bare === labels.length
-    ? 'None of these labels has an address, so no codes will print. Set one address for every label in the settings (the menu button), or give a label its own.'
+    ? "None of these labels has an address, so no codes will print. Set an address on a set's page or in the settings, or give a label its own."
     : `${count(bare, 'label has', 'labels have')} no address and will print without a code.`;
   const total = labels.length * print.copies;
   $('sum').textContent = labels.length ? `${count(total, 'label')} on ${count(sheets.length, 'page')}` : 'Nothing picked yet';
@@ -419,33 +444,53 @@ async function printNow() {
 }
 addEventListener('afterprint', () => { $('print').innerHTML = ''; });
 
-// ---------- the drawer: where to go, and the settings ----------
+// ---------- settings ----------
 
-function openDrawer() {
-  const [, page] = location.hash.split('/');
-  const here = (name) => (!query.trim() && (page ?? '') === name ? 'aria-current="page"' : '');
+function settingsPage() {
+  document.title = 'Settings · Tag Team';
   const pattern = PATTERNS[localStorage.pattern] ? localStorage.pattern : 'words';
-  drawer.innerHTML = `
-    <div class="top"><h1>Tag Team</h1><button type="button" class="icon-btn" data-close aria-label="Close">${svg('close')}</button></div>
-    <nav aria-label="Pages">
-      <a href="#/" ${page === 'set' ? '' : here('')}>${svg('tags')}Sets</a>
-      <a href="#/print" ${here('print')}>${svg('printer')}Print</a>
-    </nav>
-    <h2>Settings</h2>
+  app.innerHTML = `
+    <a class="link" href="#/">${svg('back')}Sets</a>
+    <h1>Settings</h1>
+    <h2>On this phone</h2>
     <label class="field" for="theme">Day or night</label>
     <select id="theme">${[['', 'Match the phone'], ['light', 'Day'], ['dark', 'Night']].map(([value, name]) => `<option value="${value}" ${value === (localStorage.theme || '') ? 'selected' : ''}>${name}</option>`).join('')}</select>
     <label class="field" for="new-pattern">New labels start with</label>
     <select id="new-pattern">${Object.entries(PATTERNS).map(([key, name]) => `<option value="${key}" ${key === pattern ? 'selected' : ''}>${name}</option>`).join('')}</select>
-    <p class="muted fine" style="margin-top: 6px">These two are kept on this phone.</p>
+    <h2>QR codes</h2>
     <form id="qr-form">
-      <label class="field" for="template">Address for QR codes</label>
+      <label class="field" for="template">Address for every set</label>
       <input type="text" inputmode="url" id="template" maxlength="500" value="${esc(settings.qr_template)}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://example.com/find?q={name}">
-      <p class="muted fine" style="margin-top: 6px">Each label's code is made from this. Write <code>{name}</code>, <code>{set}</code> or <code>{id}</code> where the label's name, its set's name or its own id goes. A label can also have an address of its own. Codes print when you choose "Printed on the label" on the Print page.</p>
-      <button class="btn wide">Save the address</button>
+      <p class="muted fine" style="margin-top: 6px">Used by the sets that have no address of their own; a set's own address is on its page. Write <code>{name}</code>, <code>{set}</code> or <code>{id}</code> where the label's name, its set's name or its own id goes. Codes print when you choose "Printed on the label" on the Print page.</p>
+      <button class="btn" style="margin-top: 8px">Save the address</button>
     </form>
     <h2>Starter sets</h2>
-    <button type="button" class="btn wide" data-starter>Put back the starter sets</button>
+    <button type="button" class="btn" data-starter>Put back the starter sets</button>
     <p class="muted fine" style="margin-top: 8px">Adds the starter sets you no longer have, by name. Yours stay as they are.</p>`;
+  bar.hidden = true;
+}
+
+app.addEventListener('submit', (event) => {
+  if (event.target.id !== 'qr-form') return;
+  event.preventDefault();
+  change(async () => {
+    ({ settings } = await api('/api/settings', { method: 'PUT', json: { qr_template: $('template').value } }));
+    toast(settings.qr_template ? 'Saved the address' : 'Removed the address');
+  });
+});
+
+// ---------- the drawer: where to go ----------
+
+function openDrawer() {
+  const [, page = ''] = location.hash.split('/');
+  const here = (...names) => (!query.trim() && names.includes(page) ? 'aria-current="page"' : '');
+  drawer.innerHTML = `
+    <div class="top"><h1>Tag Team</h1><button type="button" class="icon-btn" data-close aria-label="Close">${svg('close')}</button></div>
+    <nav aria-label="Pages">
+      <a href="#/" ${here('', 'set')}>${svg('tags')}Sets</a>
+      <a href="#/print" ${here('print')}>${svg('printer')}Print</a>
+      <a href="#/settings" ${here('settings')}>${svg('cog')}Settings</a>
+    </nav>`;
   drawer.showModal();
 }
 
@@ -455,29 +500,7 @@ drawer.addEventListener('click', (event) => {
   if (link) {
     drawer.close();
     leaveSearch(link);
-  } else if (event.target.closest('[data-starter]')) {
-    change(async () => {
-      const { added } = await api('/api/starter', { method: 'POST' });
-      drawer.close();
-      toast(added ? `Put back ${count(added, 'set')}` : 'You already have every starter set');
-      render();
-    });
   }
-});
-drawer.addEventListener('change', (event) => {
-  const { id, value } = event.target;
-  if (id === 'theme') {
-    localStorage.theme = value;
-    document.documentElement.dataset.theme = value;
-  } else if (id === 'new-pattern') localStorage.pattern = value;
-});
-drawer.addEventListener('submit', (event) => {
-  event.preventDefault();
-  change(async () => {
-    ({ settings } = await api('/api/settings', { method: 'PUT', json: { qr_template: $('template').value } }));
-    toast(settings.qr_template ? 'Saved the address' : 'Removed the address');
-    render({ fresh: false });
-  });
 });
 $('menu').addEventListener('click', openDrawer);
 
@@ -506,7 +529,14 @@ app.addEventListener('click', (event) => {
   const d = el.dataset;
   const set = setById(d.set) ?? (page === 'set' && !query.trim() ? setById(id) : null);
   if (d.retry !== undefined) render();
-  else if (set && d.rename !== undefined) renameSet(set);
+  else if (d.starter !== undefined) {
+    change(async () => {
+      const { added } = await api('/api/starter', { method: 'POST' });
+      toast(added ? `Put back ${count(added, 'set')}` : 'You already have every starter set');
+      render();
+    });
+  } else if (set && d.rename !== undefined) renameSet(set);
+  else if (set && d.qrSet !== undefined) qrSet(set);
   else if (set && d.copySet !== undefined) copySet(set);
   else if (set && d.deleteSet !== undefined) deleteSet(set);
   else if (set && d.edit) editLabel(set, set.labels.find((label) => label.id === d.edit));
@@ -518,6 +548,12 @@ app.addEventListener('click', (event) => {
 });
 app.addEventListener('change', (event) => {
   const el = event.target;
+  if (el.id === 'theme') {
+    localStorage.theme = el.value;
+    document.documentElement.dataset.theme = el.value;
+    return;
+  }
+  if (el.id === 'new-pattern') { localStorage.pattern = el.value; return; }
   if (el.name === 'format') print.format = el.value;
   else if (el.id === 'qr') print.qr = el.value;
   else if (el.id === 'copies') { print.copies = Math.min(40, Math.max(1, Math.floor(el.value) || 1)); el.value = print.copies; }

@@ -163,3 +163,19 @@ test('a label can carry its own address, and the collection a template for the r
   await remove(`/api/sets/${set.id}`);
   await remove(`/api/sets/${copy.id}`);
 });
+
+test('a set can have its own address for QR codes', async () => {
+  const { set } = await send('POST', '/api/sets', { name: 'Shelf' });
+  assert.equal(set.qr_template, '');
+  const saved = (await send('PUT', `/api/sets/${set.id}`, { qr_template: ' https://example.com/shelf/{name} ' })).set;
+  assert.deepEqual([saved.name, saved.qr_template], ['Shelf', 'https://example.com/shelf/{name}'], 'the name stays');
+  assert.equal((await send('PUT', `/api/sets/${set.id}`, { name: 'Top shelf' })).set.qr_template, 'https://example.com/shelf/{name}', 'the address stays');
+  assert.equal((await all()).find((s) => s.id === set.id).qr_template, 'https://example.com/shelf/{name}');
+  assert.equal((await send('PUT', `/api/sets/${set.id}`, { qr_template: 'x'.repeat(501) })).status, 400);
+  assert.equal((await send('PUT', `/api/sets/${set.id}`, { qr_template: 5 })).status, 400);
+  const copy = (await send('POST', '/api/sets', { name: 'Shelf copy', qr_template: saved.qr_template })).set;
+  assert.equal(copy.qr_template, 'https://example.com/shelf/{name}');
+  assert.equal((await send('PUT', `/api/sets/${set.id}`, { qr_template: '' })).set.qr_template, '');
+  await remove(`/api/sets/${set.id}`);
+  await remove(`/api/sets/${copy.id}`);
+});

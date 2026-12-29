@@ -132,6 +132,8 @@ test('an address for a QR code comes from the label, or else from the template',
   assert.equal(linkFor({ ...l, link: ' https://example.com/mine ' }, 'S', 'https://example.com/{name}'), 'https://example.com/mine');
   assert.equal(linkFor({ ...l, link: 'https://example.com/{id}' }, 'S', ''), 'https://example.com/abc-1', 'a label\'s own address can use them too');
   assert.equal(linkFor(l, 'S', ''), '');
+  // The page passes a set's own address in place of the one for every set.
+  assert.equal(linkFor(l, 'Shelf', 'https://example.com/shelf/{name}'), 'https://example.com/shelf/Pens%20%26%20Markers');
   assert.equal(linkFor(l, 'S', 'https://example.com/{other}'), 'https://example.com/{other}');
 });
 
