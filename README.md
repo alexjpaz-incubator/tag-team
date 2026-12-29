@@ -10,7 +10,7 @@ Labels for your bins, badges and key tags. Keep them in sets, make them yours, a
 - **Search**: the bar at the top finds sets by name and labels by name or by what their icon shows. What it finds can be opened, changed or printed in one go.
 - **QR codes**: a label's code is made from an address with `{name}`, `{set}` or `{id}` filled in for each label (such as `https://example.com/find?q={name}`). Each set can have its own address, on its page; sets without one use the address for every set, in the settings; and a label can have an address of its own. Print the codes on the labels, or leave a box to put a sticker in.
 - **The menu**: the button at the top left opens a drawer with the pages: Sets, Print and Settings. The settings are day or night, the pattern new labels start with, the QR address for every set, and putting the starter sets back.
-- **Print**: pick the kind of label, how many copies of each, and what goes on the sheet: everything, whole sets or single labels. The pages are shown before they print.
+- **Print**: pick the kind of label, how many copies of each, and what goes on the sheet: everything, whole sets or single labels. Each kind has a small drawing of its shape, and **Preview**, beside Print, shows the pages from anywhere on the page, with the kinds along the top to flip between.
 - **Installable PWA**: your labels can be looked at and printed offline. Changes need a connection.
 
 ## Kinds of label

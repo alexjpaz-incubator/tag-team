@@ -360,6 +360,59 @@ const chosen = () => sets.flatMap((set) => set.labels.filter((label) => picked.h
 const qrFor = (f) => ((print.qr === 'box' && f.box) || (print.qr === 'code' && f.code) ? print.qr : '');
 const SHOW_PAGES = 3;
 
+// A small drawing of each kind of label: its shape, with the block and the words where they go. The page kinds
+// show how much of a sheet one label takes.
+const KIND_ICONS = {
+  wide: '<rect x="4" y="11" width="32" height="18" rx="3.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="7.5" y="14.5" width="11" height="11" rx="2"/><path d="M22.5 20h9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
+  tall: '<rect x="11" y="4" width="18" height="32" rx="3.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="14.5" y="7.5" width="11" height="14" rx="2"/><path d="M16 28.5h8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
+  key: '<rect x="7" y="14" width="26" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="10" y="17" width="6" height="6" rx="1.2"/><path d="M20 20h9" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>',
+  fold: '<rect x="7" y="8" width="26" height="24" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 20h24" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="0.1 3.2"/><rect x="10" y="23" width="6" height="6" rx="1.2"/><path d="M20 26h9" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M17 11h2.6v2.6h-2.6zM20.6 14.4h2.6V17h-2.6zM17 14.6h2v2h-2zM21 11h2v2h-2z" opacity=".55"/>',
+  quarter: '<rect x="8" y="4" width="24" height="32" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="11" y="7" width="8" height="12" rx="1.5"/><g opacity=".3"><rect x="21" y="7" width="8" height="12" rx="1.5"/><rect x="11" y="21" width="8" height="12" rx="1.5"/><rect x="21" y="21" width="8" height="12" rx="1.5"/></g>',
+  half: '<rect x="8" y="4" width="24" height="32" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="11" y="7" width="18" height="12" rx="1.5"/><rect x="11" y="21" width="18" height="12" rx="1.5" opacity=".3"/>',
+  full: '<rect x="8" y="4" width="24" height="32" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="11" y="7" width="18" height="26" rx="1.5"/>',
+};
+const kindIcon = (key) => `<svg class="kind" viewBox="0 0 40 40" fill="currentColor" aria-hidden="true">${KIND_ICONS[key]}</svg>`;
+
+// The first pages as they will print, shrunk to `width` across, and a line for the rest.
+function pagesShown(sheets, width, most) {
+  const z = Math.min(1, width / PAGE.w);
+  const rest = sheets.length - most;
+  return sheets.slice(0, most).map((html) => `<div class="shown paper" style="width: ${PAGE.w * z}px; height: ${PAGE.h * z}px"><span style="width: ${PAGE.w}px; height: ${PAGE.h}px; transform: scale(${z})">${html}</span></div>`).join('')
+    + (rest > 0 ? `<p class="muted center" style="margin-top: 12px">And ${count(rest, 'more page')} like ${rest === 1 ? 'this' : 'these'}.</p>` : '');
+}
+const sheetsNow = () => pages(chosen(), print.format, { ...print, qr: qrFor(FORMATS[print.format]) });
+
+// A quick look at the pages from anywhere on the Print page, with the kinds along the top to flip between.
+function peek() {
+  const draw = () => {
+    const sheets = sheetsNow();
+    const f = FORMATS[print.format];
+    sheet.innerHTML = `
+      <div class="top"><h2>${f.name}</h2><button type="button" class="icon-btn" data-close aria-label="Close the preview">${svg('close')}</button></div>
+      <p class="muted">${f.size}. ${sheets.length ? $('sum').textContent : 'Nothing picked yet, so there is nothing to show.'}</p>
+      <div class="kinds" role="group" aria-label="Kind of label">${Object.entries(FORMATS).map(([key, kind]) => `<button type="button" data-kind="${key}" aria-pressed="${key === print.format}" aria-label="${kind.name}" title="${kind.name}">${kindIcon(key)}</button>`).join('')}</div>
+      ${pagesShown(sheets, Math.min(innerWidth, 560) - 34, 6)}
+      ${sheets.length ? `<button type="button" class="btn primary wide" data-print>${svg('printer')}Print ${count(sheets.length, 'page')}</button>` : ''}`;
+  };
+  sheet.oninput = null;
+  sheet.onclick = (event) => {
+    const el = event.target.closest('button');
+    if (el?.dataset.kind) {
+      print.format = el.dataset.kind;
+      updatePrint();
+      const top = sheet.scrollTop;
+      draw();
+      sheet.scrollTop = top;
+      sheet.querySelector('[aria-pressed=true]').focus();
+    } else if (el?.dataset.print !== undefined) {
+      sheet.close();
+      printNow();
+    }
+  };
+  draw();
+  sheet.showModal();
+}
+
 function printPage() {
   document.title = 'Print · Tag Team';
   const [, , only] = location.hash.split('/');
@@ -378,7 +431,7 @@ function printPage() {
     <p class="muted">Letter paper, upright. Pick the kind of label, then what goes on it.</p>
     <fieldset><legend>Kind of label</legend>
       <div class="formats">${Object.entries(FORMATS).map(([key, f]) => `
-        <label><input type="radio" name="format" value="${key}" ${key === print.format ? 'checked' : ''}><strong>${f.name}</strong><span class="muted fine">${f.size}, ${f.cols * f.rows} to a page</span></label>`).join('')}</div>
+        <label><input type="radio" name="format" value="${key}" ${key === print.format ? 'checked' : ''}>${kindIcon(key)}<span><strong>${f.name}</strong><span class="muted fine">${f.size}, ${f.cols * f.rows} to a page</span></span></label>`).join('')}</div>
       <div id="qr-row">
         <label class="field" for="qr">QR code</label>
         <select id="qr"><option value="">None</option><option value="box">A box to put a sticker in</option><option value="code">Printed on the label</option></select>
@@ -396,7 +449,7 @@ function printPage() {
     <h2 id="sum"></h2>
     <p class="muted fine">In the print window, choose Letter paper and 100% scale (not "Fit to page"). On the badge and key tag sheets, check the 1 in mark with a ruler before cutting. A PDF comes from the same window: choose "Save as PDF" as the printer.</p>
     <div id="pages"></div>`;
-  bar.innerHTML = `<button type="button" class="btn primary" data-print>${svg('printer')}<span id="go">Print</span></button>`;
+  bar.innerHTML = `<button type="button" class="btn" data-peek>${svg('eye')}Preview</button><button type="button" class="btn primary" data-print>${svg('printer')}<span id="go">Print</span></button>`;
   bar.hidden = false;
   updatePrint();
 }
@@ -405,6 +458,7 @@ function updatePrint() {
   localStorage.print = JSON.stringify(print);
   const f = FORMATS[print.format];
   const qr = qrFor(f);
+  app.querySelector(`input[name=format][value=${print.format}]`).checked = true;
   $('qr-row').hidden = !f.box && !f.code;
   $('qr').value = qr;
   $('qr').options[1].disabled = !f.box;
@@ -430,13 +484,11 @@ function updatePrint() {
   $('sum').textContent = labels.length ? `${count(total, 'label')} on ${count(sheets.length, 'page')}` : 'Nothing picked yet';
   $('go').textContent = sheets.length ? `Print ${count(sheets.length, 'page')}` : 'Print';
   bar.querySelector('[data-print]').disabled = !sheets.length;
-  const z = Math.min(1, (Math.min(app.clientWidth, 640) - 34) / PAGE.w);
-  $('pages').innerHTML = sheets.slice(0, SHOW_PAGES).map((html) => `<div class="shown paper" style="width: ${PAGE.w * z}px; height: ${PAGE.h * z}px"><span style="width: ${PAGE.w}px; height: ${PAGE.h}px; transform: scale(${z})">${html}</span></div>`).join('')
-    + (sheets.length > SHOW_PAGES ? `<p class="muted center" style="margin-top: 12px">And ${count(sheets.length - SHOW_PAGES, 'more page')} like ${sheets.length - SHOW_PAGES === 1 ? 'this' : 'these'}.</p>` : '');
+  $('pages').innerHTML = pagesShown(sheets, Math.min(app.clientWidth, 640) - 34, SHOW_PAGES);
 }
 
 async function printNow() {
-  const sheets = pages(chosen(), print.format, { ...print, qr: qrFor(FORMATS[print.format]) });
+  const sheets = sheetsNow();
   if (!sheets.length) return;
   $('print').innerHTML = sheets.map((html) => `<section>${html}</section>`).join('');
   await document.fonts.ready;
@@ -576,6 +628,7 @@ bar.addEventListener('click', (event) => {
     render({ fresh: false });
   } else if (el.dataset.newSet !== undefined) newSet();
   else if (el.dataset.add !== undefined && page === 'set' && setById(id)) editLabel(setById(id));
+  else if (el.dataset.peek !== undefined) peek();
   else if (el.dataset.print !== undefined) printNow();
 });
 sheet.addEventListener('click', (event) => {
