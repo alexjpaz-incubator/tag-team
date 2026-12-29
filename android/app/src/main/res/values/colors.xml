@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The page's own background, so the bars around it match. -->
+    <color name="surface">#F6F4EF</color>
+    <color name="accent">#A3295F</color>
+    <color name="launcher_background">#A3295F</color>
+</resources>

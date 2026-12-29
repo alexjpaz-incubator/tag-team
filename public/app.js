@@ -581,12 +581,19 @@ function printRefresh() {
   }
 }
 
+// The Android app, when the page runs inside it (android/): it prints and updates for the page.
+const droid = window.TagTeamAndroid;
+// An Android browser, which can get the app.
+const canGetApp = !droid && /Android/.test(navigator.userAgent) && !/; wv\)/.test(navigator.userAgent);
+
 async function printNow() {
   const sheets = sheetsNow();
   if (!sheets.length) return;
   $('print').innerHTML = sheets.map((html) => `<section>${html}</section>`).join('');
   await document.fonts.ready;
-  window.print();
+  // The Android app opens the phone's own print window, set to Letter with no margins. A browser opens its own.
+  if (droid) droid.print(`Tag Team, ${FORMATS[print.format].name}`);
+  else window.print();
 }
 addEventListener('afterprint', () => { $('print').innerHTML = ''; });
 
@@ -612,7 +619,13 @@ function settingsPage() {
     </form>
     <h2>Starter sets</h2>
     <button type="button" class="btn" data-starter>Put back the starter sets</button>
-    <p class="muted fine" style="margin-top: 8px">Adds the starter sets you no longer have, by name. Yours stay as they are.</p>`;
+    <p class="muted fine" style="margin-top: 8px">Adds the starter sets you no longer have, by name. Yours stay as they are.</p>
+    ${droid ? `<h2>Android app</h2>
+    <p class="muted">Version ${droid.version()}. It updates itself when it isn't open.</p>
+    <button type="button" class="btn" data-update style="margin-top: 8px">Look for an update now</button>` : ''}
+    ${canGetApp ? `<h2>Android app</h2>
+    <p class="muted">Tag Team as an app on this phone, with the phone's own print window. It keeps itself up to date.</p>
+    <a class="btn" href="/android/tag-team.apk" download style="margin-top: 8px">Get the Android app</a>` : ''}`;
   bar.hidden = true;
 }
 
@@ -675,6 +688,7 @@ app.addEventListener('click', (event) => {
   const d = el.dataset;
   const set = setById(d.set) ?? (page === 'set' && !query.trim() ? setById(id) : null);
   if (d.retry !== undefined) render();
+  else if (d.update !== undefined) droid?.update();
   else if (d.starter !== undefined) {
     change(async () => {
       const { added } = await api('/api/starter', { method: 'POST' });
