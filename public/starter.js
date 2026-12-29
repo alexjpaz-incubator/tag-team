@@ -17,6 +17,9 @@ const SETS = {
     'Car: car-wrench', 'Bike: bike', 'Oil & Lube: oil'],
   'Around the house': ['Clothes: tshirt-crew', 'Winter Clothes: snowflake', 'Gym Clothes: dumbbell', 'Computer: laptop', 'Music: music', 'Pens & Markers: pen', 'Craft: content-cut',
     'USB Cables: usb', 'Power Adapters: power-plug', 'Christmas: pine-tree', 'Manuals: book-open-variant', 'Donate: hand-heart'],
+  'Odds and ends': ['Grab Bag: shopping', 'Travel Sack: sack', 'Random: dice-5', 'Lost & Found: magnify', 'Miscellaneous: dots-horizontal-circle', 'Junk Drawer: dresser',
+    'Spare Parts: cog', 'Mystery Cables: help-circle', 'To Sort: sort-variant', 'To Fix: progress-wrench', 'To Return: undo-variant', 'To Donate: hand-heart',
+    'Keepsakes: treasure-chest', 'Travel: airplane'],
 };
 const WRITE_IN = ['dots', 'scallops', 'gingham', 'herringbone', 'chevron', 'honeycomb', 'floral', 'paisley', 'houndstooth', 'dots'];
 
@@ -39,4 +42,16 @@ export function starter() {
     }),
   });
   return sets;
+}
+
+// Starter sets that came after the first release, by the name of the fact that records they were handed out.
+// A collection that began before one of them gets it once, at the end, unless it already has a set by that name.
+const LATER = { 'added-odds-and-ends': ['Odds and ends'] };
+export const laterFacts = Object.keys(LATER);
+
+// What a collection is still owed: { facts: the ones to record, sets: the sets to add }.
+export function later(haveFacts, haveNames) {
+  const facts = laterFacts.filter((fact) => !haveFacts.includes(fact));
+  const names = facts.flatMap((fact) => LATER[fact]).filter((name) => !haveNames.includes(name));
+  return { facts, sets: starter().filter((set) => names.includes(set.name)) };
 }

@@ -174,6 +174,25 @@ trash-can
 star
 heart
 home
+shopping|grab bag
+sack|bag
+basket
+dice-5|random
+magnify|lost and found search
+help-circle|unknown mystery
+dots-horizontal-circle|miscellaneous other
+dresser|junk drawer
+cog|spare parts gear
+sort-variant|to sort
+undo-variant|to return
+puzzle|pieces
+inbox|incoming
+airplane|travel
+passport|travel
+briefcase|work
+treasure-chest|keepsakes
+progress-wrench|to fix
+shape|assorted
 `;
 
 // Drawn for this app, in a 24 by 24 box unless `box` says otherwise.

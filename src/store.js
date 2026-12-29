@@ -27,6 +27,9 @@ CREATE INDEX labels_set ON labels(set_id, position);
 
 -- Single facts, such as whether the starter sets were put in.
 CREATE TABLE facts (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+`, `
+-- A label's own address for its QR code. Empty: the template in the settings is used (the fact 'qr-template').
+ALTER TABLE labels ADD COLUMN link TEXT NOT NULL DEFAULT '';
 `];
 
 export class Store extends DurableObject {

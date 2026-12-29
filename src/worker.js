@@ -1,6 +1,6 @@
 import { ICONS } from '../public/icons.js';
 import { PATTERNS, isColor } from '../public/labels.js';
-import { starter } from '../public/starter.js';
+import { later, laterFacts, starter } from '../public/starter.js';
 import { database } from './store.js';
 
 export { Store } from './store.js';
@@ -35,6 +35,7 @@ async function route(request, env) {
   let m;
   if (path === '/api/all' && method === 'GET') return all(env);
   if (path === '/api/starter' && method === 'POST') return addStarter(env);
+  if (path === '/api/settings' && method === 'PUT') return saveSettings(request, env);
   if (path === '/api/order' && method === 'PUT') return orderSets(request, env);
   if (path === '/api/sets' && method === 'POST') return addSet(request, env);
   if ((m = path.match(/^\/api\/sets\/([\w-]+)$/))) {
@@ -55,20 +56,37 @@ async function route(request, env) {
 async function everything(env) {
   const [sets, labels] = await env.DB.batch([
     env.DB.prepare('SELECT id, name FROM sets ORDER BY position, created_at'),
-    env.DB.prepare('SELECT id, set_id, name, icon, block, ground, pattern FROM labels ORDER BY position, created_at'),
+    env.DB.prepare('SELECT id, set_id, name, icon, block, ground, pattern, link FROM labels ORDER BY position, created_at'),
   ]);
   return sets.results.map((set) => ({ ...set, labels: labels.results.filter((label) => label.set_id === set.id) }));
 }
 
-// Every set with its labels. The first time anyone looks, the starter sets are put in.
+// Every set with its labels. The first time anyone looks, the starter sets are put in. A collection that began
+// before a later starter set existed gets that set once.
 async function all(env) {
-  if (!(await env.DB.prepare("SELECT 1 FROM facts WHERE name = 'started'").first())) {
-    await env.DB.batch([
-      env.DB.prepare("INSERT OR IGNORE INTO facts (name, value) VALUES ('started', '1')"),
-      ...starterStatements(env, starter(), 0),
-    ]);
+  const fact = (name) => env.DB.prepare('INSERT OR IGNORE INTO facts (name, value) VALUES (?, ?)').bind(name, '1');
+  const facts = (await env.DB.prepare('SELECT name FROM facts').all()).results.map((row) => row.name);
+  if (!facts.includes('started')) {
+    await env.DB.batch([fact('started'), ...laterFacts.map(fact), ...starterStatements(env, starter(), 0)]);
+  } else {
+    const have = (await env.DB.prepare('SELECT name FROM sets').all()).results.map((row) => row.name);
+    const owed = later(facts, have);
+    if (owed.facts.length) await env.DB.batch([...owed.facts.map(fact), ...starterStatements(env, owed.sets, have.length)]);
   }
-  return json({ sets: await everything(env) });
+  return json({ sets: await everything(env), settings: await settings(env) });
+}
+
+// What is set for the whole collection. qr_template: the address each label's QR code is made from; see linkFor in
+// public/labels.js.
+async function settings(env) {
+  const row = await env.DB.prepare("SELECT value FROM facts WHERE name = 'qr-template'").first();
+  return { qr_template: row?.value ?? '' };
+}
+
+async function saveSettings(request, env) {
+  const template = cleanLink((await body(request)).qr_template, 'That address');
+  await env.DB.prepare("INSERT INTO facts (name, value) VALUES ('qr-template', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value").bind(template).run();
+  return json({ settings: await settings(env) });
 }
 
 function starterStatements(env, sets, from) {
@@ -100,10 +118,19 @@ function cleanName(value, what, { empty = false } = {}) {
   return name;
 }
 
+// What a QR code will hold: any text, most often a web address.
+function cleanLink(value, what) {
+  if (typeof value !== 'string') throw new HttpError(400, `${what} has to be text`);
+  const link = value.trim();
+  if (link.length > 500) throw new HttpError(400, `${what} is too long for a QR code. Keep it under 500 letters.`);
+  return link;
+}
+
 function cleanLabel(body) {
   const label = {
     name: cleanName(body.name ?? '', 'A label', { empty: true }),
     icon: body.icon, block: body.block, ground: body.ground, pattern: body.pattern,
+    link: cleanLink(body.link ?? '', 'That address'),
   };
   if (!Object.hasOwn(ICONS, label.icon)) throw new HttpError(400, 'Pick an icon from the list');
   if (!isColor(label.block) || !isColor(label.ground)) throw new HttpError(400, 'A color looks like #1E3A6E');
@@ -112,8 +139,8 @@ function cleanLabel(body) {
 }
 
 const insertLabel = (env, setId, label, position, id = crypto.randomUUID()) => env.DB
-  .prepare('INSERT INTO labels (id, set_id, name, icon, block, ground, pattern, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-  .bind(id, setId, label.name, label.icon, label.block, label.ground, label.pattern, position);
+  .prepare('INSERT INTO labels (id, set_id, name, icon, block, ground, pattern, link, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+  .bind(id, setId, label.name, label.icon, label.block, label.ground, label.pattern, label.link ?? '', position);
 
 async function body(request) {
   try {
@@ -128,7 +155,7 @@ async function setOf(env, id) {
   if (!set) throw new HttpError(404, 'That set is gone');
   return set;
 }
-const labelsOf = async (env, id) => (await env.DB.prepare('SELECT id, set_id, name, icon, block, ground, pattern FROM labels WHERE set_id = ? ORDER BY position, created_at').bind(id).all()).results;
+const labelsOf = async (env, id) => (await env.DB.prepare('SELECT id, set_id, name, icon, block, ground, pattern, link FROM labels WHERE set_id = ? ORDER BY position, created_at').bind(id).all()).results;
 
 // A new set, empty or with labels (a copy of a set, or one brought back after a delete). `at` is where it goes
 // among the others; without it, last.
@@ -200,11 +227,11 @@ async function addLabel(request, env, setId) {
 }
 
 async function updateLabel(request, env, id) {
-  const old = await env.DB.prepare('SELECT id, set_id, name, icon, block, ground, pattern FROM labels WHERE id = ?').bind(id).first();
+  const old = await env.DB.prepare('SELECT id, set_id, name, icon, block, ground, pattern, link FROM labels WHERE id = ?').bind(id).first();
   if (!old) throw new HttpError(404, 'That label is gone');
   const label = cleanLabel({ ...old, ...(await body(request)) });
-  await env.DB.prepare('UPDATE labels SET name = ?, icon = ?, block = ?, ground = ?, pattern = ? WHERE id = ?')
-    .bind(label.name, label.icon, label.block, label.ground, label.pattern, id).run();
+  await env.DB.prepare('UPDATE labels SET name = ?, icon = ?, block = ?, ground = ?, pattern = ?, link = ? WHERE id = ?')
+    .bind(label.name, label.icon, label.block, label.ground, label.pattern, label.link, id).run();
   return json({ label: { id, set_id: old.set_id, ...label } });
 }
 

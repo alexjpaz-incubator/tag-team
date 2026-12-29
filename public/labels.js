@@ -2,6 +2,7 @@
 // except textWidth, which measures with a canvas when there is one.
 // Everything is in CSS pixels at 96 to the inch: a letter page is 816 by 1056.
 import { ICONS } from './icons.js';
+import qrcode from './qr-lib.js';
 
 export const PAGE = { w: 816, h: 1056 };
 const FONT = 'font-family: Poppins, sans-serif';
@@ -30,6 +31,31 @@ export const PAIRS = [
   ['#4A3B00', '#FFE45C'], ['#0E4D2C', '#FFC2B5'], ['#3B3486', '#CDEFA6'], ['#7D2E68', '#FFD9A8'],
   ['#17324D', '#F5BE41'], ['#0E6163', '#F8C9B8'], ['#A93420', '#FBEFD5'], ['#6B2447', '#A8DADC'], ['#2F5233', '#CFE0B0'],
 ];
+
+// ---------- QR codes ----------
+
+// The address a label's QR code holds: its own, or else the template with the label's details filled in.
+// {name}, {set} and {id} stand for the label's name, its set's name and its id. Empty when there is neither.
+export function linkFor(label, setName, template) {
+  const source = (label.link ?? '').trim() || (template ?? '').trim();
+  const values = { name: label.name ?? '', set: setName ?? '', id: label.id ?? '' };
+  return source.replace(/\{(name|set|id)\}/g, (_, key) => encodeURIComponent(values[key]));
+}
+
+const utf8 = new TextEncoder();
+// A QR code as an SVG, `size` pixels square with its quiet edge included. Empty when the text is too long for one.
+export function qrSvg(text, size) {
+  let code;
+  try {
+    code = qrcode(0, 'M');
+    code.addData(Array.from(utf8.encode(text), (byte) => String.fromCharCode(byte)).join(''), 'Byte');
+    code.make();
+  } catch { return ''; }
+  const n = code.getModuleCount();
+  let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (code.isDark(r, c)) d += `M${c},${r}h1v1h-1z`;
+  return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges" style="display: block; flex: none"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#ffffff"/><path d="${d}" fill="#000000"/></svg>`;
+}
 
 // ---------- words ----------
 
@@ -166,20 +192,27 @@ function words(label, x, y, w, h, max, pad) {
   const { lines, size } = fitWords(label.name, w - 2 * pad, h - 2 * pad, max);
   return `<div style="${box(x, y, w, h)}; display: flex; align-items: center; justify-content: center"><div style="margin: 0; text-align: center; white-space: nowrap; font-size: ${size}px; line-height: 1.12; font-weight: 700; letter-spacing: -0.02em; color: ${label.block}">${lines.map(esc).join('<br>')}</div></div>`;
 }
-const qrBox = (x, y, color) => `<div style="${box(x, y, QR.w, QR.h)}; box-sizing: border-box; border: 1.5px dashed ${color}; border-radius: 6px; background: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 500; color: #595959">QR code</div>`;
+// Where the QR code goes: the code itself when the label has an address and codes are printed, or else a dashed box
+// to put a sticker in.
+function qrBox(x, y, label, mode) {
+  if (mode === 'code') return `<div style="${box(x, y, QR.w, QR.h)}; border-radius: 6px; background: #ffffff; display: flex; align-items: center; justify-content: center">${qrSvg(label.url, QR.w - 6)}</div>`;
+  return `<div style="${box(x, y, QR.w, QR.h)}; box-sizing: border-box; border: 1.5px dashed ${darker(label)}; border-radius: 6px; background: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 500; color: #595959">QR code</div>`;
+}
+// On the large labels the code sits in a white tile in a corner.
+const qrTile = (label, x, y, size) => `<div style="${box(x, y, size, size)}; border-radius: ${Math.round(size / 12)}px; overflow: hidden; background: #ffffff; display: flex; align-items: center; justify-content: center">${qrSvg(label.url, size - 4)}</div>`;
 const writeBox = (x, y, w, h, radius = 8) => `<div style="${box(x, y, w, h)}; border-radius: ${radius}px; background: #ffffff"></div>`;
 const strip = (label, x, y, w, h, radius, scale) => `<div style="${box(x, y, w, h)}; border-radius: ${radius}px; overflow: hidden; background: ${label.block}">${texture(label, w, h, 6.5, label.ground, 0.24, scale)}</div>`;
 
 // What goes on each shape of label. A label with no name is one to write on.
 const INSIDE = {
   wide(label, w, h, { qr }) {
-    if (!label.name.trim()) return qr ? writeBox(9, (h - QR.h) / 2, w - QR.w - 27, QR.h) + qrBox(w - QR.w - 9, (h - QR.h) / 2, darker(label)) : writeBox(9, 9, w - 18, h - 18);
-    if (qr) return block(label, 6, 6, w - QR.w - 24, 92, 10, 70, 11) + words(label, 0, 98, w - QR.w - 12, h - 98, 29, 8) + qrBox(w - QR.w - 9, (h - QR.h) / 2, darker(label));
+    if (!label.name.trim()) return qr ? writeBox(9, (h - QR.h) / 2, w - QR.w - 27, QR.h) + qrBox(w - QR.w - 9, (h - QR.h) / 2, label, qr) : writeBox(9, 9, w - 18, h - 18);
+    if (qr) return block(label, 6, 6, w - QR.w - 24, 92, 10, 70, 11) + words(label, 0, 98, w - QR.w - 12, h - 98, 29, 8) + qrBox(w - QR.w - 9, (h - QR.h) / 2, label, qr);
     return block(label, 6, 6, 122, h - 12, 10, 92, 11) + words(label, 128, 0, w - 128, h, 29, 8);
   },
   tall(label, w, h, { qr }) {
-    if (!label.name.trim()) return qr ? writeBox(9, 9, w - 18, h - QR.h - 27) + qrBox((w - QR.w) / 2, h - QR.h - 9, darker(label)) : writeBox(9, 9, w - 18, h - 18);
-    if (qr) return block(label, 6, 6, w - 12, 88, 10, 68, 11) + words(label, 0, 94, w, 70, 27, 6) + qrBox((w - QR.w) / 2, h - QR.h - 9, darker(label));
+    if (!label.name.trim()) return qr ? writeBox(9, 9, w - 18, h - QR.h - 27) + qrBox((w - QR.w) / 2, h - QR.h - 9, label, qr) : writeBox(9, 9, w - 18, h - 18);
+    if (qr) return block(label, 6, 6, w - 12, 88, 10, 68, 11) + words(label, 0, 94, w, 70, 27, 6) + qrBox((w - QR.w) / 2, h - QR.h - 9, label, qr);
     return block(label, 6, 6, w - 12, 190, 10, 132, 12) + words(label, 0, 196, w, h - 196, 31, 8);
   },
   key(label, w, h) {
@@ -187,20 +220,28 @@ const INSIDE = {
     return block(label, 3, 3, 54, h - 6, 5, 42, 6.5, 0.6) + words(label, 57, 0, w - 57, h, 16.5, 4);
   },
   // Half a page, on its side: the block on the left, the words beside it.
-  half(label, w, h) {
-    if (!label.name.trim()) return writeBox(18, 18, w - 36, h - 36, 16);
-    return block(label, 16, 16, 300, h - 32, 22, 230, 24) + words(label, 316, 0, w - 316, h, 80, 22);
+  half(label, w, h, { qr }) {
+    if (!label.name.trim()) return writeBox(18, 18, w - 36, h - 36, 16) + (qr ? qrTile(label, w - 144, h - 144, 112) : '');
+    return block(label, 16, 16, 300, h - 32, 22, 230, 24) + words(label, 316, 0, w - 316, h, 80, 22) + (qr ? qrTile(label, 204, h - 128, 100) : '');
   },
   // A quarter of a page, upright: the block on top, the words under it.
-  quarter(label, w, h) {
-    if (!label.name.trim()) return writeBox(16, 16, w - 32, h - 32, 14);
-    return block(label, 12, 12, w - 24, 290, 20, 210, 20) + words(label, 0, 302, w, h - 302, 58, 16);
+  quarter(label, w, h, { qr }) {
+    if (!label.name.trim()) return writeBox(16, 16, w - 32, h - 32, 14) + (qr ? qrTile(label, w - 128, h - 128, 100) : '');
+    return block(label, 12, 12, w - 24, 290, 20, 210, 20) + words(label, 0, 302, w, h - 302, 58, 16) + (qr ? qrTile(label, w - 114, 200, 92) : '');
   },
-  full(label, w, h) {
-    if (!label.name.trim()) return writeBox(24, 24, w - 48, h - 48, 20);
-    return block(label, 24, 24, w - 48, 590, 20, 440, 34) + words(label, 0, 614, w, h - 614, 160, 28);
+  full(label, w, h, { qr }) {
+    if (!label.name.trim()) return writeBox(24, 24, w - 48, h - 48, 20) + (qr ? qrTile(label, w - 210, h - 210, 160) : '');
+    return block(label, 24, 24, w - 48, 590, 20, 440, 34) + words(label, 0, 614, w, h - 614, 160, 28) + (qr ? qrTile(label, w - 194, 444, 150) : '');
   },
 };
+
+// What a label gets for a QR code on this kind of sheet: 'code' (printed, when the label has an address), 'box'
+// (a place for a sticker) or '' (nothing). true is an older way to say 'box'.
+function qrMode(f, label, options = {}) {
+  const want = options.qr === true ? 'box' : options.qr;
+  if (want === 'code') return f.code && label.url ? 'code' : '';
+  return want === 'box' && f.box ? 'box' : '';
+}
 
 function card(label, shape, x, y, w, h, radius, options = {}) {
   const small = shape === 'key';
@@ -213,30 +254,31 @@ function card(label, shape, x, y, w, h, radius, options = {}) {
 
 // cell: what each label takes up on the page, cut lines included. inset: from the cut line to the label.
 export const FORMATS = {
-  wide: { name: 'Badge, wide', size: '3.25 × 2 in', shape: 'wide', cell: [312, 192], cols: 2, rows: 5, inset: 8, radius: 16, qr: true, note: 'Wide badges, 3.25 × 2 in.' },
-  tall: { name: 'Badge, tall', size: '2 × 3.25 in', shape: 'tall', cell: [312, 192], cols: 2, rows: 5, inset: 8, radius: 16, qr: true, turned: true, note: 'Tall badges, 2 × 3.25 in.' },
+  wide: { name: 'Badge, wide', size: '3.25 × 2 in', shape: 'wide', cell: [312, 192], cols: 2, rows: 5, inset: 8, radius: 16, box: true, code: true, note: 'Wide badges, 3.25 × 2 in.' },
+  tall: { name: 'Badge, tall', size: '2 × 3.25 in', shape: 'tall', cell: [312, 192], cols: 2, rows: 5, inset: 8, radius: 16, box: true, code: true, turned: true, note: 'Tall badges, 2 × 3.25 in.' },
   key: { name: 'Key tag', size: '1.7 × 0.93 in', shape: 'key', cell: [163.2, 89.28], cols: 4, rows: 10, inset: 4, radius: 8, note: 'Key tag inserts, 1.7 × 0.93 in.' },
-  fold: { name: 'Key tag, fold-over', size: '1.7 × 0.93 in folded', shape: 'key', cell: [163.2, 178.56], cols: 4, rows: 5, inset: 4, radius: 8, fold: true, note: 'Key tags, 1.7 × 0.93 in folded. Cut on dashes, fold on dots.' },
-  quarter: { name: 'Quarter page', size: '3.75 × 5 in', shape: 'quarter', cell: [360, 480], cols: 2, rows: 2, inset: 12, radius: 24, note: 'Quarter pages, 3.75 × 5 in.' },
-  half: { name: 'Half page', size: '7.5 × 5 in', shape: 'half', cell: [720, 480], cols: 1, rows: 2, inset: 12, radius: 28, note: 'Half pages, 7.5 × 5 in.' },
-  full: { name: 'Full page', size: '7.5 × 10 in', shape: 'full', cols: 1, rows: 1 },
+  fold: { name: 'Key tag, fold-over', size: '1.7 × 0.93 in folded', shape: 'key', cell: [163.2, 178.56], cols: 4, rows: 5, inset: 4, radius: 8, fold: true, code: true, note: 'Key tags, 1.7 × 0.93 in folded. Cut on dashes, fold on dots.' },
+  quarter: { name: 'Quarter page', size: '3.75 × 5 in', shape: 'quarter', cell: [360, 480], cols: 2, rows: 2, inset: 12, radius: 24, code: true, note: 'Quarter pages, 3.75 × 5 in.' },
+  half: { name: 'Half page', size: '7.5 × 5 in', shape: 'half', cell: [720, 480], cols: 1, rows: 2, inset: 12, radius: 28, code: true, note: 'Half pages, 7.5 × 5 in.' },
+  full: { name: 'Full page', size: '7.5 × 10 in', shape: 'full', cols: 1, rows: 1, code: true },
 };
 
 // One label on its own, for looking at on screen: { html, w, h }.
 export function preview(label, format = 'wide', options = {}) {
   const f = FORMATS[format];
-  if (f.shape === 'full') return { html: card(label, 'full', 0, 0, 672, 912, 36), w: 672, h: 912 };
+  const qr = qrMode(f, label, options);
+  if (f.shape === 'full') return { html: card(label, 'full', 0, 0, 672, 912, 36, { qr }), w: 672, h: 912 };
   let [w, h] = [f.cell[0] - 2 * f.inset, (f.fold ? f.cell[1] / 2 : f.cell[1]) - 2 * f.inset];
   if (f.turned) [w, h] = [h, w];
-  return { html: card(label, f.shape, 0, 0, w, h, f.radius, { qr: f.qr && options.qr }), w, h };
+  return { html: card(label, f.shape, 0, 0, w, h, f.radius, { qr }), w, h };
 }
 
 const sheetOpen = `<div style="position: relative; width: ${PAGE.w}px; height: ${PAGE.h}px; overflow: hidden; background: #ffffff; ${FONT}">\n`;
 
-function fullPage(label) {
+function fullPage(label, options) {
   return sheetOpen
     + `<svg aria-hidden="true" width="${PAGE.w}" height="${PAGE.h}" viewBox="0 0 ${PAGE.w} ${PAGE.h}" style="position: absolute; left: 0; top: 0; pointer-events: none"><rect x="48" y="48" width="720" height="960" fill="none" stroke="#a3a3a3" stroke-width="1" stroke-dasharray="8 6"/></svg>\n`
-    + card(label, 'full', 72, 72, 672, 912, 36) + '</div>';
+    + card(label, 'full', 72, 72, 672, 912, 36, { qr: qrMode(FORMATS.full, label, options) }) + '</div>';
 }
 
 function gridPage(labels, f, options) {
@@ -245,18 +287,21 @@ function gridPage(labels, f, options) {
   const W = cw * f.cols;
   const left = (PAGE.w - W) / 2;
   const top = (PAGE.h - ch * f.rows) / 2 + 6;
-  const qr = !!(f.qr && options.qr);
+  const boxes = f.box && (options.qr === true || options.qr === 'box');
   let o = sheetOpen
-    + `<div style="${box(left, top - 22, W, 16)}; font-size: 12px; line-height: 16px; font-weight: 500; color: #595959; display: flex; justify-content: space-between"><span>${f.note}${qr ? ' QR box fits 25 × 30 mm.' : ''} Print at 100%.</span><span style="display: flex; align-items: center; gap: 6px"><span>1 in</span><span style="display: block; width: 96px; height: 7px; box-sizing: border-box; border: 1px solid #595959; border-top: 0"></span></span></div>\n`;
+    + `<div style="${box(left, top - 22, W, 16)}; font-size: 12px; line-height: 16px; font-weight: 500; color: #595959; display: flex; justify-content: space-between"><span>${f.note}${boxes ? ' QR box fits 25 × 30 mm.' : ''} Print at 100%.</span><span style="display: flex; align-items: center; gap: 6px"><span>1 in</span><span style="display: block; width: 96px; height: 7px; box-sizing: border-box; border: 1px solid #595959; border-top: 0"></span></span></div>\n`;
   let folds = '';
   labels.forEach((label, i) => {
+    const qr = qrMode(f, label, options);
     const x = left + cw * (i % f.cols);
     let y = top + ch * Math.floor(i / f.cols);
     let half = ch;
     if (f.fold) {
       // The half that folds behind: a place for a QR sticker, upside down so it reads right once folded.
       half = ch / 2;
-      o += `<div style="${box(x + (cw - 113) / 2, y + 3, 113, 83)}; box-sizing: border-box; border: 1px dashed ${darker(label)}; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 500; color: #595959; transform: rotate(180deg)">QR code</div>\n`;
+      o += qr === 'code'
+        ? `<div style="${box(x + (cw - 113) / 2, y + 3, 113, 83)}; display: flex; align-items: center; justify-content: center; transform: rotate(180deg)">${qrSvg(label.url, 81)}</div>\n`
+        : `<div style="${box(x + (cw - 113) / 2, y + 3, 113, 83)}; box-sizing: border-box; border: 1px dashed ${darker(label)}; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 500; color: #595959; transform: rotate(180deg)">QR code</div>\n`;
       y += half;
       folds += `<line x1="${x + 3}" y1="${y}" x2="${x + cw - 3}" y2="${y}"/>`;
     }
@@ -276,12 +321,13 @@ function gridPage(labels, f, options) {
   return o;
 }
 
-// The pages to print these labels on, each a letter page of HTML. options: { qr, copies }.
+// The pages to print these labels on, each a letter page of HTML. options: { qr, copies }, where qr is 'box' for a
+// place to put a QR sticker or 'code' to print the code of each label that has a `url`.
 export function pages(labels, format, options = {}) {
   const f = FORMATS[format];
   const copies = Math.min(40, Math.max(1, Math.floor(options.copies) || 1));
   const all = labels.flatMap((label) => Array(copies).fill(label));
-  if (f.shape === 'full') return all.map(fullPage);
+  if (f.shape === 'full') return all.map((label) => fullPage(label, options));
   const per = f.cols * f.rows;
   const out = [];
   for (let i = 0; i < all.length; i += per) out.push(gridPage(all.slice(i, i + per), f, options));

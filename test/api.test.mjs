@@ -134,8 +134,32 @@ test('the starter sets that were deleted can be put back, and only those', async
 });
 
 test('the page and its parts are served, and unknown API paths are not', async () => {
-  for (const path of ['/', '/app.js', '/labels.js', '/icons.js', '/starter.js', '/sw.js', '/manifest.webmanifest', '/fonts/poppins-latin-700-normal.woff2', '/icons/icon-192.png']) {
+  for (const path of ['/', '/app.js', '/labels.js', '/icons.js', '/starter.js', '/qr-lib.js', '/sw.js', '/manifest.webmanifest', '/fonts/poppins-latin-700-normal.woff2', '/icons/icon-192.png']) {
     assert.equal((await fetch(BASE + path)).status, 200, path);
   }
   assert.equal((await call('/api/nope')).status, 404);
+});
+
+test('a label can carry its own address, and the collection a template for the rest', async () => {
+  const { set } = await send('POST', '/api/sets', { name: 'Codes' });
+  const plain = (await send('POST', `/api/sets/${set.id}/labels`, label('Plain'))).label;
+  assert.equal(plain.link, '');
+  const own = (await send('POST', `/api/sets/${set.id}/labels`, label('Own', { link: '  https://example.com/own ' }))).label;
+  assert.equal(own.link, 'https://example.com/own');
+  assert.equal((await send('PUT', `/api/labels/${own.id}`, { name: 'Renamed' })).label.link, 'https://example.com/own', 'the address stays');
+  assert.equal((await send('PUT', `/api/labels/${own.id}`, { link: '' })).label.link, '');
+  assert.equal((await send('PUT', `/api/labels/${own.id}`, { link: 'x'.repeat(501) })).status, 400);
+  assert.equal((await send('PUT', `/api/labels/${own.id}`, { link: 5 })).status, 400);
+  const copy = (await send('POST', '/api/sets', { name: 'Codes copy', labels: [label('A', { link: 'https://example.com/a' })] })).set;
+  assert.equal(copy.labels[0].link, 'https://example.com/a');
+
+  assert.equal((await call('/api/all')).settings.qr_template, '');
+  const saved = await send('PUT', '/api/settings', { qr_template: ' https://example.com/find?q={name} ' });
+  assert.equal(saved.settings.qr_template, 'https://example.com/find?q={name}');
+  assert.equal((await call('/api/all')).settings.qr_template, 'https://example.com/find?q={name}');
+  assert.equal((await send('PUT', '/api/settings', { qr_template: 'x'.repeat(501) })).status, 400);
+  assert.equal((await send('PUT', '/api/settings', {})).status, 400);
+  assert.equal((await send('PUT', '/api/settings', { qr_template: '' })).settings.qr_template, '');
+  await remove(`/api/sets/${set.id}`);
+  await remove(`/api/sets/${copy.id}`);
 });

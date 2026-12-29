@@ -1,17 +1,22 @@
 // The pages: your sets, one set, and Print.
 import { ICONS } from './icons.js';
-import { FORMATS, PAGE, PAIRS, PATTERNS, contrast, pages, preview } from './labels.js';
+import { FORMATS, PAGE, PAIRS, PATTERNS, contrast, linkFor, pages, preview, qrSvg } from './labels.js';
 import { api, esc, toast } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
 const bar = $('bar');
 const sheet = $('sheet');
+const drawer = $('drawer');
 
 let sets = []; // [{ id, name, labels: [{ id, set_id, name, icon, block, ground, pattern }] }]
+let settings = { qr_template: '' }; // kept with the labels; see the drawer for the ones kept on this phone
+let query = ''; // what is typed in the search bar
 const picked = new Set(); // ids of the labels to print
-const print = { format: 'wide', qr: false, copies: 1, ...JSON.parse(localStorage.print || '{}') };
+// qr: '' for none, 'box' for a place to put a QR sticker, 'code' to print each label's own code
+const print = { format: 'wide', qr: '', copies: 1, ...JSON.parse(localStorage.print || '{}') };
 if (!FORMATS[print.format]) print.format = 'wide';
+if (!['', 'box', 'code'].includes(print.qr)) print.qr = print.qr ? 'box' : '';
 
 const svg = (id) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${id}"/></svg>`;
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -27,7 +32,9 @@ function shown(label, format, width, options) {
 }
 
 async function load() {
-  ({ sets } = await api('/api/all'));
+  const data = await api('/api/all');
+  sets = data.sets;
+  settings = data.settings ?? settings;
 }
 
 // Runs a change, and says what went wrong if it didn't take.
@@ -38,11 +45,12 @@ async function change(work) {
 
 // ---------- pages ----------
 
-async function render() {
+// Draws the page the address names, or what the search found. `fresh` asks the server for the sets first.
+async function render({ fresh = true } = {}) {
   const [, page, id] = location.hash.split('/');
   sheet.open && sheet.close();
   try {
-    await load();
+    if (fresh || !sets.length) await load();
   } catch (err) {
     if (!sets.length) {
       app.innerHTML = `<div class="empty"><p>${esc(err.message)}</p><button type="button" class="btn" data-retry>Try again</button></div>`;
@@ -50,31 +58,66 @@ async function render() {
       return;
     }
   }
-  if (page === 'set' && setById(id)) setPage(setById(id));
+  if (query.trim()) findPage();
+  else if (page === 'set' && setById(id)) setPage(setById(id));
   else if (page === 'print') printPage();
   else home();
   scrollTo(0, 0);
 }
 
+const setCard = (set, each) => `
+  <li><a class="set" href="#/set/${set.id}">
+    <span class="set-name"><strong>${esc(set.name)}</strong><span class="muted fine">${count(set.labels.length, 'label')}</span></span>
+    ${set.labels.length ? `<span class="strip">${set.labels.slice(0, 4).map((label) => shown(label, 'key', each)).join('')}</span>` : ''}
+  </a></li>`;
+// How wide each of the four small labels on a set's card is.
+const stripWidth = () => Math.max(60, (Math.min(app.clientWidth - 62, 578) - 18) / 4);
+
 function home() {
   document.title = 'Tag Team';
-  const width = Math.min(app.clientWidth - 62, 578);
-  const each = Math.max(60, (width - 18) / 4);
   app.innerHTML = `
     <h1>Tag Team</h1>
     <p class="muted">Labels for your bins, badges and key tags. Open a set to change it, or print some.</p>
-    ${sets.length ? `<ul class="list">${sets.map((set) => `
-      <li><a class="set" href="#/set/${set.id}">
-        <span class="set-name"><strong>${esc(set.name)}</strong><span class="muted fine">${count(set.labels.length, 'label')}</span></span>
-        ${set.labels.length ? `<span class="strip">${set.labels.slice(0, 4).map((label) => shown(label, 'key', each)).join('')}</span>` : ''}
-      </a></li>`).join('')}</ul>`
-    : '<div class="empty"><p>No sets yet. Start one of your own, or put the starter sets back.</p></div>'}
-    <details><summary>More</summary>
-      <button type="button" class="btn" data-starter>Put back the starter sets</button>
-      <p class="muted fine" style="margin-top: 8px">Adds the starter sets you no longer have, by name. Yours stay as they are.</p>
-    </details>`;
+    ${sets.length ? `<ul class="list">${sets.map((set) => setCard(set, stripWidth())).join('')}</ul>`
+    : '<div class="empty"><p>No sets yet. Start one of your own, or put the starter sets back from the menu.</p></div>'}`;
   bar.innerHTML = `<a class="btn primary" href="#/print">${svg('printer')}Print</a><button type="button" class="btn" data-new-set>${svg('plus')}New set</button>`;
   bar.hidden = false;
+}
+
+// ---------- search ----------
+
+// The sets and labels that match what is typed: a set by its name, a label by its name or by what its icon shows.
+function find() {
+  const q = query.trim().toLowerCase();
+  const byName = [];
+  const byIcon = [];
+  for (const set of sets) {
+    for (const label of set.labels) {
+      if (label.name.toLowerCase().includes(q)) byName.push({ set, label });
+      else if (`${label.icon.replaceAll('-', ' ')} ${ICONS[label.icon]?.words ?? ''}`.includes(q)) byIcon.push({ set, label });
+    }
+  }
+  return { sets: sets.filter((set) => set.name.toLowerCase().includes(q)), labels: [...byName, ...byIcon] };
+}
+
+function findPage() {
+  document.title = 'Search · Tag Team';
+  const found = find();
+  const each = Math.min(296, (Math.min(app.clientWidth, 640) - 44) / 2);
+  const said = [found.sets.length && count(found.sets.length, 'set'), found.labels.length && count(found.labels.length, 'label')].filter(Boolean).join(' and ');
+  app.innerHTML = `
+    <h1>Search</h1>
+    <p class="muted" role="status">${said ? `${said} for "${esc(query.trim())}".` : `Nothing for "${esc(query.trim())}". Check the spelling, or try what the icon shows, such as "pipe".`}</p>
+    ${found.sets.length ? `<h2>Sets</h2><ul class="list">${found.sets.map((set) => setCard(set, stripWidth())).join('')}</ul>` : ''}
+    ${found.labels.length ? `<h2>Labels</h2><ul class="labels found">${found.labels.map(({ set, label }) => `
+      <li><button type="button" data-edit="${label.id}" data-set="${set.id}" aria-label="Change ${esc(nameOf(label))} in ${esc(set.name)}">${shown(label, 'wide', each)}<span class="fine">${esc(set.name)}</span></button></li>`).join('')}</ul>` : ''}`;
+  bar.innerHTML = `${found.labels.length ? `<button type="button" class="btn primary" data-print-found>${svg('printer')}Print ${count(found.labels.length, 'label')}</button>` : ''}<button type="button" class="btn" data-clear>Clear the search</button>`;
+  bar.hidden = false;
+}
+
+function clearSearch() {
+  query = '';
+  $('q').value = '';
 }
 
 function setPage(set) {
@@ -149,7 +192,7 @@ function editLabel(set, label) {
   const isNew = !label;
   const at = isNew ? -1 : set.labels.indexOf(label);
   const [block, ground] = PAIRS[set.labels.length % PAIRS.length];
-  const draft = isNew ? { name: '', icon: 'tag', block, ground, pattern: 'words' } : { ...label };
+  const draft = isNew ? { name: '', icon: 'tag', block, ground, pattern: PATTERNS[localStorage.pattern] ? localStorage.pattern : 'words', link: '' } : { ...label };
   let finding = false;
 
   const look = () => shown(draft, 'wide', Math.min(296, innerWidth - 32));
@@ -161,6 +204,13 @@ function editLabel(set, label) {
       : '<p class="muted fine">No icon by that name. Try another word.</p>';
   };
   const close = () => contrast(draft.block, draft.ground) < 4.5;
+  // The code this label would print, with the address it holds beside it.
+  const code = () => {
+    const url = linkFor(draft, set.name, settings.qr_template);
+    if (!url) return '';
+    const drawn = qrSvg(url, 72);
+    return drawn ? `${drawn}<span class="muted fine">${esc(url)}</span>` : '<span class="fine" style="color: var(--warn)">That address is too long for a QR code. Shorten it.</span>';
+  };
 
   sheet.innerHTML = `<form method="dialog">
     <h2>${isNew ? 'New label' : 'Change the label'}</h2>
@@ -186,6 +236,10 @@ function editLabel(set, label) {
     </fieldset>
     <label class="field" for="pattern">Pattern behind it</label>
     <select id="pattern">${Object.entries(PATTERNS).map(([key, name]) => `<option value="${key}" ${key === draft.pattern ? 'selected' : ''}>${name}</option>`).join('')}</select>
+    <label class="field" for="link">Address for its QR code</label>
+    <input type="text" inputmode="url" id="link" maxlength="500" value="${esc(draft.link ?? '')}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…">
+    <p class="muted fine" style="margin-top: 4px">${settings.qr_template ? 'Leave it empty to use the address from the settings.' : 'Leave it empty for no code, or set one address for every label in the settings (the menu button).'}</p>
+    <div class="qr-now" id="qr-now">${code()}</div>
     <button class="btn primary wide">${isNew ? 'Add the label' : 'Save'}</button>
     ${isNew ? '' : `<div class="row" style="margin-top: 10px">
       <button type="button" class="btn small" data-move="-1" ${at === 0 ? 'disabled' : ''}>Move earlier</button>
@@ -202,6 +256,7 @@ function editLabel(set, label) {
     $('block').value = draft.block;
     $('ground').value = draft.ground;
     $('close').hidden = !close();
+    $('qr-now').innerHTML = code();
     for (const b of sheet.querySelectorAll('[data-pair]')) b.setAttribute('aria-pressed', PAIRS[b.dataset.pair][0] === draft.block.toUpperCase() && PAIRS[b.dataset.pair][1] === draft.ground.toUpperCase());
   };
   const save = (work, said) => change(async () => {
@@ -214,6 +269,7 @@ function editLabel(set, label) {
   sheet.querySelector('form').onsubmit = (event) => {
     event.preventDefault();
     draft.name = $('name').value.trim();
+    draft.link = $('link').value.trim();
     save(() => (isNew
       ? api(`/api/sets/${set.id}/labels`, { method: 'POST', json: draft })
       : api(`/api/labels/${label.id}`, { method: 'PUT', json: draft })), isNew ? `Added ${nameOf(draft)}` : 'Saved');
@@ -222,7 +278,7 @@ function editLabel(set, label) {
     const { id, value } = event.target;
     if (id === 'find') { $('icons').innerHTML = iconButtons(value); return; }
     if (id === 'name') draft.name = value;
-    else if (id === 'block' || id === 'ground' || id === 'pattern') draft[id] = value;
+    else if (id === 'block' || id === 'ground' || id === 'pattern' || id === 'link') draft[id] = value;
     else return;
     redraw();
   };
@@ -273,7 +329,10 @@ function editLabel(set, label) {
 
 // ---------- print ----------
 
-const chosen = () => sets.flatMap((set) => set.labels.filter((label) => picked.has(label.id)));
+// The picked labels, each with the address its QR code would hold.
+const chosen = () => sets.flatMap((set) => set.labels.filter((label) => picked.has(label.id)).map((label) => ({ ...label, url: linkFor(label, set.name, settings.qr_template) })));
+// What this kind of sheet does about QR codes, given what was asked for.
+const qrFor = (f) => ((print.qr === 'box' && f.box) || (print.qr === 'code' && f.code) ? print.qr : '');
 const SHOW_PAGES = 3;
 
 function printPage() {
@@ -295,7 +354,11 @@ function printPage() {
     <fieldset><legend>Kind of label</legend>
       <div class="formats">${Object.entries(FORMATS).map(([key, f]) => `
         <label><input type="radio" name="format" value="${key}" ${key === print.format ? 'checked' : ''}><strong>${f.name}</strong><span class="muted fine">${f.size}, ${f.cols * f.rows} to a page</span></label>`).join('')}</div>
-      <label class="check" id="qr-row" style="margin-top: 8px"><input type="checkbox" id="qr" ${print.qr ? 'checked' : ''}>Leave a box for a QR sticker</label>
+      <div id="qr-row">
+        <label class="field" for="qr">QR code</label>
+        <select id="qr"><option value="">None</option><option value="box">A box to put a sticker in</option><option value="code">Printed on the label</option></select>
+        <p class="fine" id="qr-note" style="color: var(--warn); margin-top: 6px" hidden></p>
+      </div>
       <label class="field" for="copies">Copies of each label</label>
       <input type="number" id="copies" min="1" max="40" step="1" inputmode="numeric" value="${print.copies}">
     </fieldset>
@@ -316,7 +379,11 @@ function printPage() {
 function updatePrint() {
   localStorage.print = JSON.stringify(print);
   const f = FORMATS[print.format];
-  $('qr-row').hidden = !f.qr;
+  const qr = qrFor(f);
+  $('qr-row').hidden = !f.box && !f.code;
+  $('qr').value = qr;
+  $('qr').options[1].disabled = !f.box;
+  $('qr').options[2].disabled = !f.code;
   for (const box of app.querySelectorAll('[data-label]')) box.checked = picked.has(box.dataset.label);
   for (const set of sets) {
     const details = app.querySelector(`[data-set="${set.id}"]`);
@@ -328,7 +395,12 @@ function updatePrint() {
     details.querySelector('.count').textContent = n ? `${n} of ${set.labels.length}` : `${set.labels.length}`;
   }
   const labels = chosen();
-  const sheets = pages(labels, print.format, print);
+  const sheets = pages(labels, print.format, { ...print, qr });
+  const bare = qr === 'code' ? labels.filter((label) => !label.url).length : 0;
+  $('qr-note').hidden = !bare;
+  $('qr-note').textContent = bare === labels.length
+    ? 'None of these labels has an address, so no codes will print. Set one address for every label in the settings (the menu button), or give a label its own.'
+    : `${count(bare, 'label has', 'labels have')} no address and will print without a code.`;
   const total = labels.length * print.copies;
   $('sum').textContent = labels.length ? `${count(total, 'label')} on ${count(sheets.length, 'page')}` : 'Nothing picked yet';
   $('go').textContent = sheets.length ? `Print ${count(sheets.length, 'page')}` : 'Print';
@@ -339,7 +411,7 @@ function updatePrint() {
 }
 
 async function printNow() {
-  const sheets = pages(chosen(), print.format, print);
+  const sheets = pages(chosen(), print.format, { ...print, qr: qrFor(FORMATS[print.format]) });
   if (!sheets.length) return;
   $('print').innerHTML = sheets.map((html) => `<section>${html}</section>`).join('');
   await document.fonts.ready;
@@ -347,22 +419,94 @@ async function printNow() {
 }
 addEventListener('afterprint', () => { $('print').innerHTML = ''; });
 
-// ---------- taps ----------
+// ---------- the drawer: where to go, and the settings ----------
 
-app.addEventListener('click', (event) => {
-  const el = event.target.closest('button, input');
-  if (!el) return;
-  const [, page, id] = location.hash.split('/');
-  const set = page === 'set' ? setById(id) : null;
-  const d = el.dataset;
-  if (d.retry !== undefined) render();
-  else if (d.starter !== undefined) {
+function openDrawer() {
+  const [, page] = location.hash.split('/');
+  const here = (name) => (!query.trim() && (page ?? '') === name ? 'aria-current="page"' : '');
+  const pattern = PATTERNS[localStorage.pattern] ? localStorage.pattern : 'words';
+  drawer.innerHTML = `
+    <div class="top"><h1>Tag Team</h1><button type="button" class="icon-btn" data-close aria-label="Close">${svg('close')}</button></div>
+    <nav aria-label="Pages">
+      <a href="#/" ${page === 'set' ? '' : here('')}>${svg('tags')}Sets</a>
+      <a href="#/print" ${here('print')}>${svg('printer')}Print</a>
+    </nav>
+    <h2>Settings</h2>
+    <label class="field" for="theme">Day or night</label>
+    <select id="theme">${[['', 'Match the phone'], ['light', 'Day'], ['dark', 'Night']].map(([value, name]) => `<option value="${value}" ${value === (localStorage.theme || '') ? 'selected' : ''}>${name}</option>`).join('')}</select>
+    <label class="field" for="new-pattern">New labels start with</label>
+    <select id="new-pattern">${Object.entries(PATTERNS).map(([key, name]) => `<option value="${key}" ${key === pattern ? 'selected' : ''}>${name}</option>`).join('')}</select>
+    <p class="muted fine" style="margin-top: 6px">These two are kept on this phone.</p>
+    <form id="qr-form">
+      <label class="field" for="template">Address for QR codes</label>
+      <input type="text" inputmode="url" id="template" maxlength="500" value="${esc(settings.qr_template)}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://example.com/find?q={name}">
+      <p class="muted fine" style="margin-top: 6px">Each label's code is made from this. Write <code>{name}</code>, <code>{set}</code> or <code>{id}</code> where the label's name, its set's name or its own id goes. A label can also have an address of its own. Codes print when you choose "Printed on the label" on the Print page.</p>
+      <button class="btn wide">Save the address</button>
+    </form>
+    <h2>Starter sets</h2>
+    <button type="button" class="btn wide" data-starter>Put back the starter sets</button>
+    <p class="muted fine" style="margin-top: 8px">Adds the starter sets you no longer have, by name. Yours stay as they are.</p>`;
+  drawer.showModal();
+}
+
+drawer.addEventListener('click', (event) => {
+  if (event.target === drawer || event.target.closest('[data-close]')) return drawer.close();
+  const link = event.target.closest('a');
+  if (link) {
+    drawer.close();
+    leaveSearch(link);
+  } else if (event.target.closest('[data-starter]')) {
     change(async () => {
       const { added } = await api('/api/starter', { method: 'POST' });
+      drawer.close();
       toast(added ? `Put back ${count(added, 'set')}` : 'You already have every starter set');
       render();
     });
-  } else if (set && d.rename !== undefined) renameSet(set);
+  }
+});
+drawer.addEventListener('change', (event) => {
+  const { id, value } = event.target;
+  if (id === 'theme') {
+    localStorage.theme = value;
+    document.documentElement.dataset.theme = value;
+  } else if (id === 'new-pattern') localStorage.pattern = value;
+});
+drawer.addEventListener('submit', (event) => {
+  event.preventDefault();
+  change(async () => {
+    ({ settings } = await api('/api/settings', { method: 'PUT', json: { qr_template: $('template').value } }));
+    toast(settings.qr_template ? 'Saved the address' : 'Removed the address');
+    render({ fresh: false });
+  });
+});
+$('menu').addEventListener('click', openDrawer);
+
+// ---------- taps ----------
+
+// A link was followed while search results were showing: go there, even when it is the page underneath.
+function leaveSearch(link) {
+  if (!query.trim()) return;
+  clearSearch();
+  if (link.hash === location.hash) render();
+}
+
+let typing;
+$('q').addEventListener('input', (event) => {
+  query = event.target.value;
+  clearTimeout(typing);
+  typing = setTimeout(() => render({ fresh: false }), 120);
+});
+
+app.addEventListener('click', (event) => {
+  const link = event.target.closest('a');
+  if (link) return leaveSearch(link);
+  const el = event.target.closest('button, input');
+  if (!el) return;
+  const [, page, id] = location.hash.split('/');
+  const d = el.dataset;
+  const set = setById(d.set) ?? (page === 'set' && !query.trim() ? setById(id) : null);
+  if (d.retry !== undefined) render();
+  else if (set && d.rename !== undefined) renameSet(set);
   else if (set && d.copySet !== undefined) copySet(set);
   else if (set && d.deleteSet !== undefined) deleteSet(set);
   else if (set && d.edit) editLabel(set, set.labels.find((label) => label.id === d.edit));
@@ -375,7 +519,7 @@ app.addEventListener('click', (event) => {
 app.addEventListener('change', (event) => {
   const el = event.target;
   if (el.name === 'format') print.format = el.value;
-  else if (el.id === 'qr') print.qr = el.checked;
+  else if (el.id === 'qr') print.qr = el.value;
   else if (el.id === 'copies') { print.copies = Math.min(40, Math.max(1, Math.floor(el.value) || 1)); el.value = print.copies; }
   else if (el.dataset.label) el.checked ? picked.add(el.dataset.label) : picked.delete(el.dataset.label);
   else if (el.dataset.whole) for (const label of setById(el.dataset.whole).labels) el.checked ? picked.add(label.id) : picked.delete(label.id);
@@ -386,7 +530,15 @@ bar.addEventListener('click', (event) => {
   const el = event.target.closest('button');
   if (!el) return;
   const [, page, id] = location.hash.split('/');
-  if (el.dataset.newSet !== undefined) newSet();
+  if (el.dataset.printFound !== undefined) {
+    picked.clear();
+    for (const { label } of find().labels) picked.add(label.id);
+    clearSearch();
+    if (location.hash === '#/print') render(); else location.hash = '#/print';
+  } else if (el.dataset.clear !== undefined) {
+    clearSearch();
+    render({ fresh: false });
+  } else if (el.dataset.newSet !== undefined) newSet();
   else if (el.dataset.add !== undefined && page === 'set' && setById(id)) editLabel(setById(id));
   else if (el.dataset.print !== undefined) printNow();
 });
@@ -394,7 +546,7 @@ sheet.addEventListener('click', (event) => {
   if (event.target === sheet || event.target.closest('[data-close]')) sheet.close();
 });
 
-addEventListener('hashchange', render);
+addEventListener('hashchange', () => { clearSearch(); render(); });
 let resizing;
 let width = innerWidth;
 addEventListener('resize', () => {
@@ -402,7 +554,7 @@ addEventListener('resize', () => {
   if (innerWidth === width || sheet.open) return;
   width = innerWidth;
   clearTimeout(resizing);
-  resizing = setTimeout(render, 150);
+  resizing = setTimeout(() => render({ fresh: false }), 150);
 });
 
 const offline = () => { $('offline').hidden = navigator.onLine; };

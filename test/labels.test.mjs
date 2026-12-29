@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ICONS } from '../public/icons.js';
-import { FORMATS, PAIRS, PATTERNS, contrast, fitWords, pages, preview } from '../public/labels.js';
-import { starter } from '../public/starter.js';
+import { FORMATS, PAIRS, PATTERNS, contrast, fitWords, linkFor, pages, preview, qrSvg } from '../public/labels.js';
+import { later, starter } from '../public/starter.js';
 
 const label = (name = 'Drill Bits', more = {}) => ({ name, icon: 'drill-bit', block: '#1E3A6E', ground: '#FFC98F', pattern: 'words', ...more });
 const many = (n) => Array.from({ length: n }, (_, i) => label(`Label ${i}`));
@@ -25,6 +25,7 @@ test('the starter sets use icons, patterns and colors that exist', () => {
       assert.ok(contrast(l.block, l.ground) >= 4.5, l.name);
     }
   }
+  for (const want of ['Grab Bag', 'Travel Sack', 'Random', 'Lost & Found']) assert.ok(names.includes(want), want);
   assert.equal(sets.at(-1).labels.every((l) => l.name === ''), true, 'the last set is the write-in one');
 });
 
@@ -111,4 +112,51 @@ test('every pattern draws on every kind of label', () => {
       assert.doesNotMatch(html, /undefined|NaN/, `${pattern} on ${format}`);
     }
   }
+});
+
+test('a collection from before a later starter set gets it once', () => {
+  const owed = later([], ['Hand tools', 'Mine']);
+  assert.deepEqual(owed.facts, ['added-odds-and-ends']);
+  assert.deepEqual(owed.sets.map((set) => set.name), ['Odds and ends']);
+  assert.ok(owed.sets[0].labels.length >= 10);
+  // Already has a set by that name: nothing is added, and it is not asked again.
+  assert.deepEqual(later([], ['Odds and ends']).sets, []);
+  assert.deepEqual(later([], ['Odds and ends']).facts, ['added-odds-and-ends']);
+  // Already handed out (and maybe deleted since): left alone.
+  assert.deepEqual(later(['started', 'added-odds-and-ends'], []), { facts: [], sets: [] });
+});
+
+test('an address for a QR code comes from the label, or else from the template', () => {
+  const l = { id: 'abc-1', name: 'Pens & Markers', link: '' };
+  assert.equal(linkFor(l, 'Around the house', 'https://example.com/{set}/{name}?id={id}'), 'https://example.com/Around%20the%20house/Pens%20%26%20Markers?id=abc-1');
+  assert.equal(linkFor({ ...l, link: ' https://example.com/mine ' }, 'S', 'https://example.com/{name}'), 'https://example.com/mine');
+  assert.equal(linkFor({ ...l, link: 'https://example.com/{id}' }, 'S', ''), 'https://example.com/abc-1', 'a label\'s own address can use them too');
+  assert.equal(linkFor(l, 'S', ''), '');
+  assert.equal(linkFor(l, 'S', 'https://example.com/{other}'), 'https://example.com/{other}');
+});
+
+test('a QR code is drawn as squares, and not at all when the text is too long', () => {
+  const svg = qrSvg('https://example.com/find?q=Drill%20Bits', 90);
+  assert.match(svg, /^<svg[^>]* width="90" height="90"/);
+  // 21 squares a side at the smallest, with finder squares in three corners: far more than 100 dark ones.
+  assert.ok(svg.split('h1v1h-1z').length > 100);
+  assert.match(svg, /viewBox="-2 -2 (\d+) \1"/);
+  assert.equal(qrSvg('x'.repeat(5000), 90), '');
+  assert.notEqual(qrSvg('Zürich 🧰', 90), '');
+});
+
+test('codes print only for labels with an address, on the kinds that take one', () => {
+  const linked = { ...label('Hooks'), url: 'https://example.com/hooks' };
+  const code = (html) => html.includes('h1v1h-1z');
+  for (const format of ['wide', 'tall', 'fold', 'quarter', 'half', 'full']) {
+    assert.ok(code(pages([linked], format, { qr: 'code' })[0]), format);
+    assert.ok(!code(pages([label('Hooks')], format, { qr: 'code' })[0]), `${format}, no address`);
+    assert.ok(!code(pages([linked], format, { qr: 'box' })[0]), `${format}, box`);
+    assert.ok(!code(pages([linked], format)[0]), `${format}, nothing asked`);
+    assert.ok(code(pages([{ ...linked, name: '' }], format, { qr: 'code' })[0]), `${format}, write-in`);
+  }
+  assert.ok(!code(pages([linked], 'key', { qr: 'code' })[0]), 'a plain key tag has no room');
+  // A badge with no address prints as if no code was asked for: no empty box.
+  assert.doesNotMatch(pages([label('Hooks')], 'wide', { qr: 'code' })[0], /QR code/);
+  assert.doesNotMatch(pages([label('Hooks')], 'half', { qr: 'box' })[0], /QR code/);
 });
