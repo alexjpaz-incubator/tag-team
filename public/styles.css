@@ -9,17 +9,25 @@
   color-scheme: light dark;
   font: 1rem/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
+/* Night colors: when the phone is dark and the setting follows it, or when the setting says dark. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme=light]) {
     --bg: #161a18; --surface: #202623; --text: #e9ece9; --muted: #9aa49f; --line: #333b37; --line-strong: #737d77;
     --accent: #f5a3c7; --accent-ink: #3b0a20;
     --good: #8fd3a0; --warn: #f0b866; --bad: #f2a9a4;
   }
 }
+:root[data-theme=dark] {
+  --bg: #161a18; --surface: #202623; --text: #e9ece9; --muted: #9aa49f; --line: #333b37; --line-strong: #737d77;
+  --accent: #f5a3c7; --accent-ink: #3b0a20;
+  --good: #8fd3a0; --warn: #f0b866; --bad: #f2a9a4;
+  color-scheme: dark;
+}
+:root[data-theme=light] { color-scheme: light; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text); overflow-wrap: anywhere; }
-main { max-width: 640px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom)); outline: none; }
+main { max-width: 640px; margin: 0 auto; padding: 8px 16px calc(100px + env(safe-area-inset-bottom)); outline: none; }
 h1 { font-size: 1.6rem; line-height: 1.2; margin: 8px 0 2px; }
 h2 { font-size: 1.15rem; line-height: 1.3; margin: 24px 0 8px; }
 p { margin: 0 0 8px; }
@@ -39,6 +47,35 @@ p { margin: 0 0 8px; }
 .link { font: inherit; min-height: 44px; padding: 10px 4px; border: 0; background: none; color: var(--accent); text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
 .danger { color: var(--bad); }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* Always at the top: the menu and the search */
+.topbar {
+  position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; max-width: 640px; margin: 0 auto;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: var(--bg);
+}
+.topbar input { flex: 1; min-width: 0; border-radius: 999px; padding-left: 18px; }
+.icon-btn { width: 48px; height: 48px; flex: none; display: grid; place-items: center; padding: 0; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); color: var(--text); cursor: pointer; }
+
+/* The drawer: where to go, and the settings */
+.drawer {
+  width: min(88vw, 360px); max-width: none; height: 100dvh; max-height: none; margin: 0 auto 0 0; padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+  border: 0; border-right: 1px solid var(--line); background: var(--bg); color: var(--text); overflow-y: auto;
+}
+.drawer::backdrop { background: rgb(0 0 0 / .5); }
+.drawer[open] { animation: slide .2s ease-out; }
+@keyframes slide { from { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) { .drawer[open] { animation: none; } }
+.drawer h2 { margin-top: 28px; }
+.drawer nav { display: grid; gap: 4px; margin-top: 12px; }
+.drawer nav a { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; border-radius: 14px; color: inherit; text-decoration: none; font-weight: 600; }
+.drawer nav a[aria-current=page] { background: var(--surface); border: 1px solid var(--line); color: var(--accent); }
+.drawer .btn.wide { width: 100%; margin-top: 10px; }
+code { font: inherit; font-family: ui-monospace, monospace; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 0 4px; }
+
+/* What a search found: each label with the set it is in */
+.found button { display: grid; gap: 4px; justify-items: start; text-align: left; font: inherit; color: var(--muted); }
+.qr-now { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.qr-now svg { border: 1px solid var(--line-strong); border-radius: 6px; }
 
 .offline { background: var(--warn); color: var(--bg); padding: 8px 16px; text-align: center; }
 .empty { text-align: center; padding: 10vh 12px 0; }
@@ -79,7 +116,7 @@ summary { min-height: 44px; display: flex; align-items: center; color: var(--mut
 .sheet .shown { margin: 0 auto 4px; }
 fieldset { border: 0; margin: 16px 0 0; padding: 0; min-width: 0; }
 legend, label.field { display: block; font-weight: 600; padding: 0; margin: 12px 0 4px; }
-input[type=text], input[type=search], input[type=number], select {
+input[type=text], input[type=search], input[type=number], input[type=url], select {
   font: inherit; width: 100%; min-height: 48px; padding: 10px 12px; color: var(--text); background: var(--surface);
   border: 1px solid var(--line-strong); border-radius: 10px;
 }

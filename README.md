@@ -4,9 +4,12 @@ Labels for your bins, badges and key tags. Keep them in sets, make them yours, a
 
 ## What's in it
 
-- **Sets**: labels that belong together. It starts with sets for a workshop (hand tools, fasteners, power tools, plumbing, electrical, paint and glue, safety and yard), one for around the house and one of write-in labels. Add, rename, copy and delete sets; a deleted set can be put back with Undo, and the starter sets can be put back by name.
+- **Sets**: labels that belong together. It starts with sets for a workshop (hand tools, fasteners, power tools, plumbing, electrical, paint and glue, safety and yard), one for around the house, one of catch-alls (grab bag, travel sack, random, lost and found) and one of write-in labels. Add, rename, copy and delete sets; a deleted set can be put back with Undo, and the starter sets can be put back by name.
 - **Labels**: each has a name, an icon, two colors and a pattern behind it. The name is fitted to the label, on two lines when that prints larger. A label with no name is one to write on. Copy, move and delete labels; Undo puts a deleted one back in its place.
-- **Icons**: 176 to search, most from Material Design Icons.
+- **Icons**: 195 to search, most from Material Design Icons.
+- **Search**: the bar at the top finds sets by name and labels by name or by what their icon shows. What it finds can be opened, changed or printed in one go.
+- **QR codes**: a label's code is made from one address for the whole collection, with `{name}`, `{set}` or `{id}` filled in for each label (such as `https://example.com/find?q={name}`), or from an address of the label's own. Print the codes on the labels, or leave a box to put a sticker in.
+- **The menu**: the button at the top left opens a drawer with the pages and the settings: day or night, the pattern new labels start with, the address for QR codes, and putting the starter sets back.
 - **Print**: pick the kind of label, how many copies of each, and what goes on the sheet: everything, whole sets or single labels. The pages are shown before they print.
 - **Installable PWA**: your labels can be looked at and printed offline. Changes need a connection.
 
@@ -24,7 +27,7 @@ All on letter paper, upright, with dashed cut lines and a 1 in mark to check the
 | Half page | 7.5 × 5 in, wide | 2 |
 | Full page | 7.5 × 10 in after cutting | 1 |
 
-Badges can leave a box for a QR sticker (27 × 32 mm, for half of a 50 × 30 mm sticker).
+Badges can leave a box for a QR sticker (27 × 32 mm, for half of a 50 × 30 mm sticker). Every kind but the plain key tag can print the label's QR code instead: in that box on badges, on the half that folds behind on fold-over key tags, and in a corner of the block on quarter, half and full pages. A label with no address prints without one.
 
 ## Printing
 
@@ -37,7 +40,9 @@ Badges can leave a box for a QR sticker (27 × 32 mm, for half of a 50 × 30 mm 
 Cloudflare Workers. Sets and labels are in one SQLite database inside a Durable Object (`src/store.js`), which needs nothing made before the first deploy; its tables are the `MIGRATIONS` there. The front end is plain HTML, CSS and JS in `public/`, no build step.
 
 - `public/labels.js` draws every label and page, in CSS pixels at 96 to the inch. The page, the Worker and the tests share it. To add a kind of label, add it to `FORMATS` and `INSIDE`.
-- `public/starter.js` is the starter sets.
+- `public/starter.js` is the starter sets. A set added there later also goes under `LATER`, so collections that already exist get it once.
+- `public/qr-lib.js` is qrcode-generator by Kazuhiko Arase (MIT), unchanged; `qrSvg` in `public/labels.js` draws with it.
+- The address for QR codes is kept with the labels (the `facts` table). Day or night and the starting pattern are kept on the phone.
 - `public/icons.js` is made by `npm run icons` from the list in `scripts/icons.mjs`. Add a name from [Material Design Icons](https://pictogrammers.com/library/mdi/) there, or draw one under `OWN`.
 - Printing is the browser's own: the pages are HTML at their true size, and only they are shown to the printer (`#print` in `public/styles.css`).
 
