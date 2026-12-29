@@ -1,5 +1,5 @@
 // Service worker: makes the app installable and keeps your labels readable, and printable, offline.
-const VERSION = 'v8';
+const VERSION = 'v9';
 const SHELL = `shell-${VERSION}`;
 const DATA = 'data-v1';
 const SHELL_FILES = ['/', '/app.js', '/util.js', '/labels.js', '/steps.js', '/icons.js', '/starter.js', '/qr-lib.js', '/styles.css', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/fonts/poppins-latin-500-normal.woff2', '/fonts/poppins-latin-700-normal.woff2'];
