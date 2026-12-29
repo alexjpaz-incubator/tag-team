@@ -46,6 +46,10 @@ test('sheets hold as many labels as the cut size allows', () => {
   assert.equal(pages(many(41), 'key').length, 2);
   assert.equal(pages(many(20), 'fold').length, 1);
   assert.equal(pages(many(3), 'full').length, 3);
+  assert.equal(pages(many(4), 'quarter').length, 1);
+  assert.equal(pages(many(5), 'quarter').length, 2);
+  assert.equal(pages(many(2), 'half').length, 1);
+  assert.equal(pages(many(3), 'half').length, 2);
   assert.equal(pages([], 'wide').length, 0);
 });
 
@@ -64,6 +68,14 @@ test('sizes on the page are true: a badge is 3.25 by 2 in with its cut margin', 
   const tall = preview(label(), 'tall');
   assert.deepEqual([tall.w, tall.h], [176, 296]);
   assert.match(pages(many(1), 'tall')[0], /rotate\(-90deg\)/);
+});
+
+test('two half pages or four quarter pages fill 7.5 by 10 in', () => {
+  assert.match(pages(many(2), 'half')[0], /left: 60px; top: 546px; width: 696px; height: 456px/);
+  assert.match(pages(many(4), 'quarter')[0], /left: 420px; top: 546px; width: 336px; height: 456px/);
+  assert.match(pages(many(1), 'half')[0], /<line x1="48" y1="54" x2="48" y2="534"\/>/);
+  assert.doesNotMatch(pages(many(1), 'half', { qr: true })[0], /QR code/);
+  assert.deepEqual([preview(label(), 'half').w, preview(label(), 'quarter').h], [696, 456]);
 });
 
 test('a QR box only where asked, and only on badges', () => {

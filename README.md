@@ -20,6 +20,8 @@ All on letter paper, upright, with dashed cut lines and a 1 in mark to check the
 | Badge, tall | 2 × 3.25 in, turned on its side so the page stays upright | 10 |
 | Key tag | 1.7 × 0.93 in | 40 |
 | Key tag, fold-over | 1.7 × 0.93 in folded, with a place for a QR sticker on the half that folds behind | 20 |
+| Quarter page | 3.75 × 5 in, upright | 4 |
+| Half page | 7.5 × 5 in, wide | 2 |
 | Full page | 7.5 × 10 in after cutting | 1 |
 
 Badges can leave a box for a QR sticker (27 × 32 mm, for half of a 50 × 30 mm sticker).
