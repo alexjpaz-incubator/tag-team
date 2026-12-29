@@ -1,6 +1,7 @@
 // The pages: your sets, one set, and Print.
 import { ICONS } from './icons.js';
 import { FORMATS, PAGE, PAIRS, PATTERNS, contrast, linkFor, pages, preview, qrSvg } from './labels.js';
+import { STEPS, stepOf, stepHash, swipe } from './steps.js';
 import { api, esc, toast } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -423,109 +424,161 @@ function pagesShown(sheets, width, most) {
 }
 const sheetsNow = () => pages(chosen(), print.format, { ...print, qr: qrFor(FORMATS[print.format]) });
 
-// A quick look at the pages from anywhere on the Print page, with the kinds along the top to flip between.
-function peek() {
-  const draw = () => {
-    const sheets = sheetsNow();
-    const f = FORMATS[print.format];
-    sheet.innerHTML = `
-      <div class="top"><h2>${f.name}</h2><button type="button" class="icon-btn" data-close aria-label="Close the preview">${svg('close')}</button></div>
-      <p class="muted">${f.size}. ${sheets.length ? $('sum').textContent : 'Nothing picked yet, so there is nothing to show.'}</p>
-      <div class="kinds" role="group" aria-label="Kind of label">${Object.entries(FORMATS).map(([key, kind]) => `<button type="button" data-kind="${key}" aria-pressed="${key === print.format}" aria-label="${kind.name}" title="${kind.name}">${kindIcon(key)}</button>`).join('')}</div>
-      ${pagesShown(sheets, Math.min(innerWidth, 560) - 34, 6)}
-      ${sheets.length ? `<button type="button" class="btn primary wide" data-print>${svg('printer')}Print ${count(sheets.length, 'page')}</button>` : ''}`;
-  };
-  sheet.oninput = null;
-  sheet.onclick = (event) => {
-    const el = event.target.closest('button');
-    if (el?.dataset.kind) {
-      print.format = el.dataset.kind;
-      updatePrint();
-      const top = sheet.scrollTop;
-      draw();
-      sheet.scrollTop = top;
-      sheet.querySelector('[aria-pressed=true]').focus();
-    } else if (el?.dataset.print !== undefined) {
-      sheet.close();
-      printNow();
-    }
-  };
-  draw();
-  sheet.showModal();
-}
+// ---------- print, in three steps: what, layout, print ----------
+
+const stepNow = () => stepOf(location.hash);
+const stepsHead = (now) => `<ol class="steps" aria-label="Steps">${STEPS.map(([, name], i) => `<li ${i === now ? 'aria-current="step"' : ''} ${i < now ? 'class="done"' : ''}><span>${i + 1}</span>${name}</li>`).join('')}</ol>`;
+// Back and Next, always at the bottom of the screen.
+const stepsBar = (back, next) => `<div class="steps-bar">${back}${next}</div>`;
+const QR_SAID = { '': 'No QR codes', box: 'A box for a QR sticker', code: 'QR codes printed' };
 
 function printPage() {
   document.title = 'Print · Tag Team';
-  const [, , only] = location.hash.split('/');
-  // Coming from a set: that set is what's picked. Coming from the first page: whatever was picked before.
-  if (only && setById(only)) {
+  const [, , part] = location.hash.split('/');
+  // Coming from a set: that set is what's picked. Otherwise: whatever was picked before.
+  if (part && setById(part)) {
     picked.clear();
-    for (const label of setById(only).labels) picked.add(label.id);
+    for (const label of setById(part).labels) picked.add(label.id);
     history.replaceState(null, '', '#/print');
   }
   const all = new Set(sets.flatMap((set) => set.labels.map((label) => label.id)));
   for (const id of picked) if (!all.has(id)) picked.delete(id);
+  // The later steps need something to print.
+  if (stepNow() > 0 && !picked.size) history.replaceState(null, '', '#/print');
+  bar.hidden = true;
+  [printWhat, printLayout, printGo][stepNow()]();
+  // Slide in from the side the step came from.
+  if (turned) app.dataset.turned = turned > 0 ? 'next' : 'back';
+  else delete app.dataset.turned;
+  turned = 0;
+  printRefresh();
+}
 
+// Moves a step forward (1) or back (-1), from a button or a swipe.
+let turned = 0;
+function stepGo(by) {
+  const to = stepNow() + by;
+  if (to < 0 || to >= STEPS.length) return;
+  if (by > 0 && !picked.size) return toast('Pick at least one label first');
+  turned = by;
+  location.hash = stepHash(to);
+}
+
+// Swipe left for the next step, right for the one before. The row of kinds scrolls sideways itself, so a swipe
+// that starts there, or on something you drag or type in, is left alone.
+let finger = null;
+app.addEventListener('touchstart', (event) => {
+  const here = location.hash.split('/')[1] === 'print' && !query.trim() && event.touches.length === 1 && !event.target.closest('.kinds, input[type=number], select');
+  finger = here ? { x: event.touches[0].clientX, y: event.touches[0].clientY } : null;
+}, { passive: true });
+app.addEventListener('touchend', (event) => {
+  if (!finger) return;
+  const end = event.changedTouches[0];
+  const by = swipe(end.clientX - finger.x, end.clientY - finger.y);
+  finger = null;
+  if (by) stepGo(by);
+}, { passive: true });
+app.addEventListener('touchcancel', () => { finger = null; }, { passive: true });
+
+// Step 1: which labels, and whether they get a QR code.
+function printWhat() {
   app.innerHTML = `
     <a class="link" href="#/">${svg('back')}Sets</a>
     <h1>Print</h1>
-    <p class="muted">Letter paper, upright. Pick the kind of label, then what goes on it.</p>
-    <fieldset><legend>Kind of label</legend>
-      <div class="formats">${Object.entries(FORMATS).map(([key, f]) => `
-        <label><input type="radio" name="format" value="${key}" ${key === print.format ? 'checked' : ''}>${kindIcon(key)}<span><strong>${f.name}</strong><span class="muted fine">${f.size}, ${f.cols * f.rows} to a page</span></span></label>`).join('')}</div>
-      <div id="qr-row">
-        <label class="field" for="qr">QR code</label>
-        <select id="qr"><option value="">None</option><option value="box">A box to put a sticker in</option><option value="code">Printed on the label</option></select>
-        <p class="fine" id="qr-note" style="color: var(--warn); margin-top: 6px" hidden></p>
-      </div>
-      <label class="field" for="copies">Copies of each label</label>
-      <input type="number" id="copies" min="1" max="40" step="1" inputmode="numeric" value="${print.copies}">
-    </fieldset>
+    ${stepsHead(0)}
     <div class="head"><h2>What to print</h2><span class="row"><button type="button" class="btn small" data-all>All</button><button type="button" class="btn small" data-none>None</button></span></div>
     ${sets.filter((set) => set.labels.length).map((set) => `
       <details class="pick" data-set="${set.id}">
         <summary><input type="checkbox" data-whole="${set.id}" aria-label="All of ${esc(set.name)}"><strong>${esc(set.name)}</strong><span class="count"></span></summary>
-        <div class="chips">${set.labels.map((label) => `<label><input type="checkbox" data-label="${label.id}" ${picked.has(label.id) ? 'checked' : ''}>${esc(nameOf(label))}</label>`).join('')}</div>
+        <div class="chips">${set.labels.map((label) => `<label><input type="checkbox" data-label="${label.id}">${esc(nameOf(label))}</label>`).join('')}</div>
       </details>`).join('')}
-    <h2 id="sum"></h2>
-    <p class="muted fine">In the print window, choose Letter paper and 100% scale (not "Fit to page"). On the badge and key tag sheets, check the 1 in mark with a ruler before cutting. A PDF comes from the same window: choose "Save as PDF" as the printer.</p>
-    <div id="pages"></div>`;
-  bar.innerHTML = `<button type="button" class="btn" data-peek>${svg('eye')}Preview</button><button type="button" class="btn primary" data-print>${svg('printer')}<span id="go">Print</span></button>`;
-  bar.hidden = false;
-  updatePrint();
+    <h2><label for="qr">QR code</label></h2>
+    <select id="qr"><option value="">None</option><option value="box">A box to put a sticker in</option><option value="code">Printed on the label</option></select>
+    <p class="muted fine" id="qr-hint" style="margin-top: 6px"></p>
+    <p class="fine" id="qr-note" style="color: var(--warn)" hidden></p>
+    ${stepsBar(`<span class="muted" id="sum" role="status"></span>`, `<button type="button" class="btn primary" data-next>Next: layout</button>`)}`;
+  $('qr').value = print.qr;
 }
 
-function updatePrint() {
+// Step 2: the kind of label, with the pages in view as it changes.
+function printLayout() {
+  app.innerHTML = `
+    <a class="link" href="#/print">${svg('back')}What to print</a>
+    <h1>Print</h1>
+    ${stepsHead(1)}
+    <div class="kinds" role="group" aria-label="Kind of label">${Object.entries(FORMATS).map(([key, f]) => `<button type="button" data-kind="${key}" aria-pressed="false">${kindIcon(key)}<span>${f.name}</span></button>`).join('')}</div>
+    <p id="sum" role="status" style="margin-top: 10px"></p>
+    <p class="fine" id="qr-note" style="color: var(--warn)" hidden></p>
+    <div id="pages"></div>
+    ${stepsBar(`<a class="btn" href="#/print">Back</a>`, `<button type="button" class="btn primary" data-next>Next: print</button>`)}`;
+  app.querySelector(`[data-kind="${print.format}"]`).scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+
+// Step 3: how many, a last look, and Print.
+function printGo() {
+  app.innerHTML = `
+    <a class="link" href="#/print/layout">${svg('back')}Layout</a>
+    <h1>Print</h1>
+    ${stepsHead(2)}
+    <div class="panel"><div class="icon-now">${kindIcon(print.format)}<div><strong id="sum" role="status"></strong><p class="muted fine" id="sum-more"></p></div></div></div>
+    <label class="field" for="copies">Copies of each label</label>
+    <input type="number" id="copies" min="1" max="40" step="1" inputmode="numeric" value="${print.copies}">
+    <p class="muted fine" style="margin-top: 12px">In the print window, choose Letter paper and 100% scale (not "Fit to page"). On the badge and key tag sheets, check the 1 in mark with a ruler before cutting. A PDF comes from the same window: choose "Save as PDF" as the printer.</p>
+    <div id="pages"></div>
+    ${stepsBar(`<a class="btn" href="#/print/layout">Back</a>`, `<button type="button" class="btn primary" data-print>${svg('printer')}<span id="go">Print</span></button>`)}`;
+}
+
+// Brings the step on screen up to date with what is picked and chosen.
+function printRefresh() {
   localStorage.print = JSON.stringify(print);
+  const step = stepNow();
   const f = FORMATS[print.format];
-  const qr = qrFor(f);
-  app.querySelector(`input[name=format][value=${print.format}]`).checked = true;
-  $('qr-row').hidden = !f.box && !f.code;
-  $('qr').value = qr;
-  $('qr').options[1].disabled = !f.box;
-  $('qr').options[2].disabled = !f.code;
-  for (const box of app.querySelectorAll('[data-label]')) box.checked = picked.has(box.dataset.label);
-  for (const set of sets) {
-    const details = app.querySelector(`[data-set="${set.id}"]`);
-    if (!details) continue;
-    const n = set.labels.filter((label) => picked.has(label.id)).length;
-    const whole = details.querySelector('[data-whole]');
-    whole.checked = n === set.labels.length;
-    whole.indeterminate = n > 0 && n < set.labels.length;
-    details.querySelector('.count').textContent = n ? `${n} of ${set.labels.length}` : `${set.labels.length}`;
-  }
   const labels = chosen();
-  const sheets = pages(labels, print.format, { ...print, qr });
-  const bare = qr === 'code' ? labels.filter((label) => !label.url).length : 0;
-  $('qr-note').hidden = !bare;
-  $('qr-note').textContent = bare === labels.length
-    ? "None of these labels has an address, so no codes will print. Set an address on a set's page or in the settings, or give a label its own."
-    : `${count(bare, 'label has', 'labels have')} no address and will print without a code.`;
-  const total = labels.length * print.copies;
-  $('sum').textContent = labels.length ? `${count(total, 'label')} on ${count(sheets.length, 'page')}` : 'Nothing picked yet';
-  $('go').textContent = sheets.length ? `Print ${count(sheets.length, 'page')}` : 'Print';
-  bar.querySelector('[data-print]').disabled = !sheets.length;
-  $('pages').innerHTML = pagesShown(sheets, Math.min(app.clientWidth, 640) - 34, SHOW_PAGES);
+  const bare = labels.filter((label) => !label.url).length;
+  const next = app.querySelector('[data-next]');
+  if (next) next.setAttribute('aria-disabled', !labels.length);
+
+  if (step === 0) {
+    for (const box of app.querySelectorAll('[data-label]')) box.checked = picked.has(box.dataset.label);
+    for (const set of sets) {
+      const details = app.querySelector(`[data-set="${set.id}"]`);
+      if (!details) continue;
+      const n = set.labels.filter((label) => picked.has(label.id)).length;
+      const whole = details.querySelector('[data-whole]');
+      whole.checked = n === set.labels.length;
+      whole.indeterminate = n > 0 && n < set.labels.length;
+      details.querySelector('.count').textContent = n ? `${n} of ${set.labels.length}` : `${set.labels.length}`;
+    }
+    $('sum').textContent = labels.length ? `${count(labels.length, 'label')} picked` : 'Nothing picked yet';
+    $('qr-hint').textContent = {
+      '': 'Labels print without one.',
+      box: 'Badges leave a dashed box, 27 × 32 mm, to put a sticker in.',
+      code: "Each label's own code is printed on it, made from its set's address. Every kind but the plain key tag has room for one.",
+    }[print.qr];
+    const note = print.qr === 'code' && labels.length && bare;
+    $('qr-note').hidden = !note;
+    $('qr-note').textContent = bare === labels.length
+      ? "None of the labels you picked has an address, so no codes will print. Set an address on a set's page or in the settings, or give a label its own."
+      : `${count(bare, 'label has', 'labels have')} no address and will print without a code.`;
+    return;
+  }
+
+  const sheets = sheetsNow();
+  const total = `${count(labels.length * print.copies, 'label')} on ${count(sheets.length, 'page')}`;
+  if (step === 1) {
+    for (const b of app.querySelectorAll('[data-kind]')) b.setAttribute('aria-pressed', b.dataset.kind === print.format);
+    $('sum').innerHTML = `<strong>${f.name}</strong> <span class="muted">${f.size}, ${f.cols * f.rows} to a page. ${total}.</span>`;
+    // Say so when the QR choice from step 1 does nothing on this kind.
+    const lost = print.qr && !qrFor(f);
+    $('qr-note').hidden = !lost;
+    $('qr-note').textContent = print.qr === 'box' ? 'Only the badges leave a box for a sticker. This kind prints without one.' : 'This kind has no room for a QR code, so none will print.';
+    $('pages').innerHTML = pagesShown(sheets, Math.min(app.clientWidth, 640) - 34, SHOW_PAGES);
+  } else {
+    $('sum').textContent = `${count(labels.length, 'label')} as ${f.name}`;
+    $('sum-more').textContent = `${f.size}. ${total}. ${QR_SAID[qrFor(f)]}.`;
+    $('go').textContent = `Print ${count(sheets.length, 'page')}`;
+    $('pages').innerHTML = pagesShown(sheets, Math.min(app.clientWidth, 640) - 34, 1);
+  }
 }
 
 async function printNow() {
@@ -636,8 +689,12 @@ app.addEventListener('click', (event) => {
   else if (d.all !== undefined || d.none !== undefined) {
     picked.clear();
     if (d.all !== undefined) for (const s of sets) for (const label of s.labels) picked.add(label.id);
-    updatePrint();
-  }
+    printRefresh();
+  } else if (d.kind) {
+    print.format = d.kind;
+    printRefresh();
+  } else if (d.next !== undefined) stepGo(1);
+  else if (d.print !== undefined) printNow();
 });
 app.addEventListener('change', (event) => {
   const el = event.target;
@@ -647,13 +704,12 @@ app.addEventListener('change', (event) => {
     return;
   }
   if (el.id === 'new-pattern') { localStorage.pattern = el.value; return; }
-  if (el.name === 'format') print.format = el.value;
-  else if (el.id === 'qr') print.qr = el.value;
+  if (el.id === 'qr') print.qr = el.value;
   else if (el.id === 'copies') { print.copies = Math.min(40, Math.max(1, Math.floor(el.value) || 1)); el.value = print.copies; }
   else if (el.dataset.label) el.checked ? picked.add(el.dataset.label) : picked.delete(el.dataset.label);
   else if (el.dataset.whole) for (const label of setById(el.dataset.whole).labels) el.checked ? picked.add(label.id) : picked.delete(label.id);
   else return;
-  updatePrint();
+  printRefresh();
 });
 bar.addEventListener('click', (event) => {
   const el = event.target.closest('button');
@@ -670,14 +726,19 @@ bar.addEventListener('click', (event) => {
     render({ fresh: false });
   } else if (el.dataset.newSet !== undefined) newSet();
   else if (el.dataset.add !== undefined && page === 'set' && setById(id)) editLabel(setById(id));
-  else if (el.dataset.peek !== undefined) peek();
-  else if (el.dataset.print !== undefined) printNow();
 });
 sheet.addEventListener('click', (event) => {
   if (event.target === sheet || event.target.closest('[data-close]')) sheet.close();
 });
 
-addEventListener('hashchange', () => { clearSearch(); render(); });
+// Moving between the print steps needs nothing new from the server.
+let wasPrint = location.hash.split('/')[1] === 'print';
+addEventListener('hashchange', () => {
+  const isPrint = location.hash.split('/')[1] === 'print';
+  clearSearch();
+  render({ fresh: !(wasPrint && isPrint) });
+  wasPrint = isPrint;
+});
 let resizing;
 let width = innerWidth;
 addEventListener('resize', () => {
