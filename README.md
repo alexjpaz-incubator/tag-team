@@ -13,6 +13,7 @@ Labels for your bins, badges and key tags. Keep them in sets, make them yours, a
 - **The round button**: at the bottom right of each page, it folds out into what can be done there, such as Print and New set.
 - **Print**: three steps, with Back and Next always at the bottom. First what to print (everything, whole sets or single labels) and whether the labels get a QR code. Then the kind of label, with the pages in view as you flip between kinds. Then how many copies, and Print.
 - **Installable PWA**: your labels can be looked at and printed offline. Changes need a connection.
+- **Android app**: the same pages full screen, with the phone's own print window and a Print shortcut on the app icon. It keeps itself up to date. Get it from Settings, in the phone's browser (`android/README.md`).
 
 ## Kinds of label
 
@@ -46,6 +47,7 @@ Cloudflare Workers. Sets and labels are in one SQLite database inside a Durable 
 - The QR addresses are kept with the labels (`sets.qr_template`, and the `facts` table for the one for every set). Day or night and the starting pattern are kept on the phone.
 - `public/icons.js` is made by `npm run icons` from the list in `scripts/icons.mjs`. Add a name from [Material Design Icons](https://pictogrammers.com/library/mdi/) there, or draw one under `OWN`.
 - Printing is the browser's own: the pages are HTML at their true size, and only they are shown to the printer (`#print` in `public/styles.css`).
+- `android/` is the Android app: a web view on the web app, which prints for the page and updates itself from this repo's releases.
 
 Icons: Material Design Icons, Apache 2.0; a few are drawn for this app. Labels are set in Poppins, SIL Open Font License.
 

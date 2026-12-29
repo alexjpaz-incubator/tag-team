@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hold the app icon: straight to printing. MainActivity opens the page the intent names. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_print"
+        android:shortcutId="print"
+        android:shortcutShortLabel="@string/print">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://tag-team.agentjpaz.workers.dev/#/print"
+            android:targetClass="com.agentjpaz.tagteam.MainActivity"
+            android:targetPackage="com.agentjpaz.tagteam" />
+    </shortcut>
+</shortcuts>

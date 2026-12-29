@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The deploy sets these. Without them the release build is unsigned.
+def keystore = System.getenv('TAG_TEAM_KEYSTORE')
+
+android {
+    namespace = 'com.agentjpaz.tagteam'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'com.agentjpaz.tagteam'
+        minSdk = 29
+        targetSdk = 36
+        versionCode = (System.getenv('TAG_TEAM_VERSION') ?: '1').toInteger()
+        versionName = "1.$versionCode"
+        buildConfigField 'String', 'BASE_URL', "\"${project.property('tagteam.url')}\""
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    signingConfigs {
+        release {
+            if (keystore) {
+                storeFile = file(keystore)
+                storePassword = System.getenv('TAG_TEAM_KEYSTORE_PASSWORD')
+                keyAlias = 'tag-team'
+                keyPassword = System.getenv('TAG_TEAM_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (keystore) {
+                signingConfig = signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests.includeAndroidResources = true
+    }
+}
+
+dependencies {
+    implementation project(':updater') // keeps the app up to date by itself
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+}

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- From the web app's icon, public/icons/icon.svg: two tags on one ring, the back one turned. -->
+    <group
+        android:scaleX="0.16"
+        android:scaleY="0.16"
+        android:translateX="13"
+        android:translateY="12">
+        <group
+            android:pivotX="256"
+            android:pivotY="150"
+            android:rotation="-24">
+            <path
+                android:fillColor="#FFC98F"
+                android:pathData="M186,196l70,-64 70,64v196a24,24 0,0 1,-24 24H210a24,24 0,0 1,-24 -24Z" />
+        </group>
+        <group
+            android:pivotX="256"
+            android:pivotY="150"
+            android:rotation="14">
+            <path
+                android:fillColor="#FBF7EE"
+                android:pathData="M186,196l70,-64 70,64v196a24,24 0,0 1,-24 24H210a24,24 0,0 1,-24 -24Z" />
+            <path
+                android:fillColor="#A3295F"
+                android:pathData="M236,196a20,20 0,1 0,40 0a20,20 0,1 0,-40 0z" />
+            <path
+                android:strokeColor="#1F2421"
+                android:strokeWidth="18"
+                android:strokeLineCap="round"
+                android:pathData="M216,270h80M216,314h80M216,358h48" />
+        </group>
+        <path
+            android:strokeColor="#1F2421"
+            android:strokeWidth="14"
+            android:pathData="M228,112a34,34 0,1 0,68 0a34,34 0,1 0,-68 0z" />
+    </group>
+</vector>

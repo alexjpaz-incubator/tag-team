@@ -1,5 +1,5 @@
 // Service worker: makes the app installable and keeps your labels readable, and printable, offline.
-const VERSION = 'v7';
+const VERSION = 'v8';
 const SHELL = `shell-${VERSION}`;
 const DATA = 'data-v1';
 const SHELL_FILES = ['/', '/app.js', '/util.js', '/labels.js', '/steps.js', '/icons.js', '/starter.js', '/qr-lib.js', '/styles.css', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/fonts/poppins-latin-500-normal.woff2', '/fonts/poppins-latin-700-normal.woff2'];
@@ -22,6 +22,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
 
+  if (url.pathname.startsWith('/android/')) return; // the Android app's file: large, and always wanted fresh
   if (url.pathname.startsWith('/api/')) return event.respondWith(networkFirst(req, DATA));
   if (req.mode === 'navigate') return event.respondWith(navigation(req));
   event.respondWith(shellFile(req));
