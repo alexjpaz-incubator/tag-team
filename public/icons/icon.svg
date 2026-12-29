@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#a3295f"/>
+  <!-- two tags on one ring, the back one turned -->
+  <g transform="rotate(-24 256 150)">
+    <path d="M186 196l70-64 70 64v196a24 24 0 0 1-24 24H210a24 24 0 0 1-24-24Z" fill="#ffc98f"/>
+  </g>
+  <g transform="rotate(14 256 150)">
+    <path d="M186 196l70-64 70 64v196a24 24 0 0 1-24 24H210a24 24 0 0 1-24-24Z" fill="#fbf7ee"/>
+    <circle cx="256" cy="196" r="20" fill="#a3295f"/>
+    <path d="M216 270h80M216 314h80M216 358h48" stroke="#1f2421" stroke-width="18" stroke-linecap="round"/>
+  </g>
+  <circle cx="262" cy="112" r="34" fill="none" stroke="#1f2421" stroke-width="14"/>
+</svg>

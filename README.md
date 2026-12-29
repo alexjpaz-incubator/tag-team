@@ -1,0 +1,48 @@
+# Tag Team
+
+Labels for your bins, badges and key tags. Keep them in sets, make them yours, and print one label, a set or all of them.
+
+## What's in it
+
+- **Sets**: labels that belong together. It starts with sets for a workshop (hand tools, fasteners, power tools, plumbing, electrical, paint and glue, safety and yard), one for around the house and one of write-in labels. Add, rename, copy and delete sets; a deleted set can be put back with Undo, and the starter sets can be put back by name.
+- **Labels**: each has a name, an icon, two colors and a pattern behind it. The name is fitted to the label, on two lines when that prints larger. A label with no name is one to write on. Copy, move and delete labels; Undo puts a deleted one back in its place.
+- **Icons**: 176 to search, most from Material Design Icons.
+- **Print**: pick the kind of label, how many copies of each, and what goes on the sheet: everything, whole sets or single labels. The pages are shown before they print.
+- **Installable PWA**: your labels can be looked at and printed offline. Changes need a connection.
+
+## Kinds of label
+
+All on letter paper, upright, with dashed cut lines and a 1 in mark to check the scale.
+
+| Kind | Size | To a page |
+|---|---|---|
+| Badge, wide | 3.25 × 2 in | 10 |
+| Badge, tall | 2 × 3.25 in, turned on its side so the page stays upright | 10 |
+| Key tag | 1.7 × 0.93 in | 40 |
+| Key tag, fold-over | 1.7 × 0.93 in folded, with a place for a QR sticker on the half that folds behind | 20 |
+| Full page | 7.5 × 10 in after cutting | 1 |
+
+Badges can leave a box for a QR sticker (27 × 32 mm, for half of a 50 × 30 mm sticker).
+
+## Printing
+
+1. Choose Letter paper and **100% scale** (not "Fit to page") in the print window. For a PDF, choose "Save as PDF" as the printer.
+2. Check the 1 in mark with a ruler.
+3. Cut on the dashed lines. On fold-over key tags, fold the QR half behind along the dotted line.
+
+## How it's built
+
+Cloudflare Workers. Sets and labels are in one SQLite database inside a Durable Object (`src/store.js`), which needs nothing made before the first deploy; its tables are the `MIGRATIONS` there. The front end is plain HTML, CSS and JS in `public/`, no build step.
+
+- `public/labels.js` draws every label and page, in CSS pixels at 96 to the inch. The page, the Worker and the tests share it. To add a kind of label, add it to `FORMATS` and `INSIDE`.
+- `public/starter.js` is the starter sets.
+- `public/icons.js` is made by `npm run icons` from the list in `scripts/icons.mjs`. Add a name from [Material Design Icons](https://pictogrammers.com/library/mdi/) there, or draw one under `OWN`.
+- Printing is the browser's own: the pages are HTML at their true size, and only they are shown to the printer (`#print` in `public/styles.css`).
+
+Icons: Material Design Icons, Apache 2.0; a few are drawn for this app. Labels are set in Poppins, SIL Open Font License.
+
+## Run and deploy
+
+`npm install`, `npm run dev` (http://localhost:8787), `npm test`.
+
+A merge to `main` deploys it (`.github/workflows/app.yml`). Cloudflare Access is the only sign-in: without it anyone with the address could read and change everything.
