@@ -8,10 +8,9 @@ const $ = (id) => document.getElementById(id);
 const app = $('app');
 const bar = $('bar');
 const sheet = $('sheet');
-const drawer = $('drawer');
 
 let sets = []; // [{ id, name, labels: [{ id, set_id, name, icon, block, ground, pattern }] }]
-let settings = { qr_template: '' }; // kept with the labels; see the drawer for the ones kept on this phone
+let settings = { qr_template: '' }; // kept with the labels; see the settings page for the ones kept on this phone
 let query = ''; // what is typed in the search bar
 const picked = new Set(); // ids of the labels to print
 // qr: '' for none, 'box' for a place to put a QR sticker, 'code' to print each label's own code
@@ -67,6 +66,7 @@ async function render({ fresh = true } = {}) {
   else if (page === 'print') printPage();
   else if (page === 'settings') settingsPage();
   else home();
+  markTab();
   scrollTo(0, 0);
 }
 
@@ -126,23 +126,25 @@ function clearSearch() {
   searching(false);
 }
 
-// Swaps the top bar between its buttons and the search field.
+// Shows the search field at the top, or puts it away.
 function searching(on) {
   $('top').classList.toggle('searching', on);
   $('find').setAttribute('aria-expanded', on);
   if (on) $('q').focus();
+  markTab();
 }
-$('find').addEventListener('click', () => searching(true));
+// The Search tab opens the field, and pressed again puts it away.
+$('find').addEventListener('click', () => {
+  if (!$('top').classList.contains('searching')) return searching(true);
+  clearSearch();
+  render({ fresh: false });
+});
 $('find-close').addEventListener('click', () => { clearSearch(); render({ fresh: false }); });
 $('q').addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   clearSearch();
   render({ fresh: false });
   $('find').focus();
-});
-$('top').addEventListener('click', (event) => {
-  const link = event.target.closest('a');
-  if (link) leaveSearch(link);
 });
 
 // ---------- the round button ----------
@@ -638,30 +640,22 @@ app.addEventListener('submit', (event) => {
   });
 });
 
-// ---------- the drawer: where to go ----------
+// ---------- the bar at the bottom: where to go ----------
 
-function openDrawer() {
+const nav = $('nav');
+// Marks the tab for the page on screen.
+function markTab() {
   const [, page = ''] = location.hash.split('/');
-  const here = (...names) => (!query.trim() && names.includes(page) ? 'aria-current="page"' : '');
-  drawer.innerHTML = `
-    <div class="top"><h1>Tag Team</h1><button type="button" class="icon-btn" data-close aria-label="Close">${svg('close')}</button></div>
-    <nav aria-label="Pages">
-      <a href="#/" ${here('', 'set')}>${svg('tags')}Sets</a>
-      <a href="#/print" ${here('print')}>${svg('printer')}Print</a>
-      <a href="#/settings" ${here('settings')}>${svg('cog')}Settings</a>
-    </nav>`;
-  drawer.showModal();
-}
-
-drawer.addEventListener('click', (event) => {
-  if (event.target === drawer || event.target.closest('[data-close]')) return drawer.close();
-  const link = event.target.closest('a');
-  if (link) {
-    drawer.close();
-    leaveSearch(link);
+  const now = $('top').classList.contains('searching') ? 'search' : { '': 'sets', set: 'sets', print: 'print', settings: 'settings' }[page] ?? 'sets';
+  for (const tab of nav.children) {
+    if (tab.dataset.tab === now) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
   }
+}
+nav.addEventListener('click', (event) => {
+  const link = event.target.closest('a');
+  if (link) leaveSearch(link);
 });
-$('menu').addEventListener('click', openDrawer);
 
 // ---------- taps ----------
 
