@@ -1,8 +1,8 @@
 // Service worker: makes the app installable and keeps your labels readable, and printable, offline.
-const VERSION = 'v6';
+const VERSION = 'v7';
 const SHELL = `shell-${VERSION}`;
 const DATA = 'data-v1';
-const SHELL_FILES = ['/', '/app.js', '/util.js', '/labels.js', '/icons.js', '/starter.js', '/qr-lib.js', '/styles.css', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/fonts/poppins-latin-500-normal.woff2', '/fonts/poppins-latin-700-normal.woff2'];
+const SHELL_FILES = ['/', '/app.js', '/util.js', '/labels.js', '/steps.js', '/icons.js', '/starter.js', '/qr-lib.js', '/styles.css', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/fonts/poppins-latin-500-normal.woff2', '/fonts/poppins-latin-700-normal.woff2'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(SHELL).then((c) => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));

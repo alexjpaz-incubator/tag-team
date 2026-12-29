@@ -162,3 +162,14 @@ test('codes print only for labels with an address, on the kinds that take one', 
   assert.doesNotMatch(pages([label('Hooks')], 'wide', { qr: 'code' })[0], /QR code/);
   assert.doesNotMatch(pages([label('Hooks')], 'half', { qr: 'box' })[0], /QR code/);
 });
+
+test('print steps have their own addresses, and only a sideways swipe turns them', async () => {
+  const { STEPS, stepOf, stepHash, swipe } = await import('../public/steps.js');
+  assert.deepEqual(STEPS.map((_, i) => stepHash(i)), ['#/print', '#/print/layout', '#/print/go']);
+  assert.deepEqual(['#/print', '#/print/layout', '#/print/go', '#/print/some-set-id', '#/', '#/set/layout'].map(stepOf), [0, 1, 2, 0, 0, 0]);
+  assert.equal(swipe(-120, 10), 1);
+  assert.equal(swipe(120, -30), -1);
+  assert.equal(swipe(-40, 0), 0);
+  assert.equal(swipe(-100, 80), 0);
+  assert.equal(swipe(5, 300), 0);
+});

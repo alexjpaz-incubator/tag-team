@@ -161,17 +161,29 @@ input[type=text], input[type=search], input[type=number], input[type=url], selec
 .colors input[type=color] { display: block; width: 100%; height: 48px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); cursor: pointer; }
 
 /* Print: the kind of label, what to print, and how the pages will look */
-.formats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.formats label { display: flex; gap: 10px; min-height: 72px; align-items: center; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); cursor: pointer; }
-.formats label:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
-.formats label > span { display: grid; gap: 2px; min-width: 0; }
 .kind { width: 40px; height: 40px; flex: none; color: var(--accent); }
-/* In the preview: the kinds as a row of icons */
-.kinds { display: flex; gap: 6px; overflow-x: auto; padding: 4px; margin: 0 -4px; }
-.kinds button { width: 52px; height: 52px; flex: none; display: grid; place-items: center; padding: 0; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); cursor: pointer; }
+/* Print, step by step: where you are, and Back and Next always at the bottom */
+.steps { list-style: none; display: flex; gap: 6px; margin: 12px 0 0; padding: 0; }
+.steps li { flex: 1; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: .9rem; font-weight: 600; min-width: 0; }
+.steps span { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--line); color: var(--text); font-size: .8rem; }
+.steps li.done span { background: var(--muted); color: var(--bg); }
+.steps li[aria-current] { border-color: var(--accent); color: var(--text); }
+.steps li[aria-current] span { background: var(--accent); color: var(--accent-ink); }
+.steps-bar {
+  position: fixed; inset: auto 0 0; z-index: 2; display: flex; gap: 8px; align-items: center; justify-content: space-between;
+  padding: 12px max(16px, calc(50vw - 304px)) calc(12px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line);
+}
+.steps-bar .primary { flex: 1; max-width: 260px; margin-left: auto; }
+.btn[aria-disabled=true] { opacity: .55; }
+/* The kinds of label, side by side: scroll across, with the pages right under them */
+.kinds { position: sticky; top: calc(68px + env(safe-area-inset-top)); z-index: 1; display: flex; gap: 6px; overflow-x: auto; padding: 8px 4px; margin: 8px -4px 0; background: var(--bg); }
+.kinds button { width: 84px; min-height: 92px; flex: none; display: grid; justify-items: center; align-content: start; gap: 2px; padding: 8px 4px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; font-size: .8rem; font-weight: 600; line-height: 1.2; cursor: pointer; }
 .kinds button[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
-.formats input { position: absolute; opacity: 0; pointer-events: none; }
-.formats label:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+#app[data-turned] > :not(.steps-bar, .link, h1, .steps) { animation: turn .18s ease-out; }
+#app[data-turned=back] > :not(.steps-bar, .link, h1, .steps) { animation-name: turn-back; }
+@keyframes turn { from { opacity: 0; transform: translateX(28px); } }
+@keyframes turn-back { from { opacity: 0; transform: translateX(-28px); } }
+@media (prefers-reduced-motion: reduce) { #app[data-turned] > * { animation: none !important; } }
 .pick { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; margin-top: 8px; padding: 0 12px; }
 .pick summary { color: var(--text); gap: 10px; min-height: 52px; list-style: none; }
 .pick summary::-webkit-details-marker { display: none; }
