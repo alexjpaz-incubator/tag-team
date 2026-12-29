@@ -54,6 +54,13 @@ p { margin: 0 0 8px; }
   padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: var(--bg);
 }
 .topbar input { flex: 1; min-width: 0; border-radius: 999px; padding-left: 18px; }
+.topbar .grow { flex: 1; }
+/* Settings: small and quiet, but still a full-size thing to tap. */
+.gear { width: 44px; height: 48px; flex: none; display: grid; place-items: center; color: var(--muted); opacity: .75; border-radius: 14px; }
+.gear svg { width: 20px; height: 20px; }
+/* The search field and its close button show only once the search button is pressed, in place of the rest. */
+.topbar:not(.searching) > :is(#q, #find-close) { display: none; }
+.topbar.searching > :not(#q, #find-close) { display: none; }
 .icon-btn { width: 48px; height: 48px; flex: none; display: grid; place-items: center; padding: 0; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); color: var(--text); cursor: pointer; }
 
 /* The drawer: where to go */
@@ -86,11 +93,18 @@ code { font: inherit; font-family: ui-monospace, monospace; background: var(--su
 
 .offline { background: var(--warn); color: var(--bg); padding: 8px 16px; text-align: center; }
 .empty { text-align: center; padding: 10vh 12px 0; }
-.bar {
-  position: fixed; inset: auto 0 0; display: flex; gap: 8px; justify-content: center; z-index: 2;
-  padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line);
-}
-.bar .btn { flex: 1; max-width: 300px; padding: 10px 8px; }
+/* The round button at the bottom right, and the page's buttons that fold out above it */
+.fabs { position: fixed; right: max(16px, calc(50vw - 304px)); bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 2; display: grid; justify-items: end; gap: 12px; pointer-events: none; }
+.fabs > * { pointer-events: auto; }
+.fab { width: 60px; height: 60px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); cursor: pointer; display: grid; place-items: center; box-shadow: 0 4px 14px rgb(0 0 0 / .3); }
+.fab .icon { width: 28px; height: 28px; transition: transform .2s; }
+.fabs.open .fab .icon { transform: rotate(45deg); }
+.fab-menu { display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 10px; }
+.fab-menu .btn { box-shadow: 0 4px 14px rgb(0 0 0 / .25); border-radius: 999px; padding: 10px 20px; }
+.fabs:not(.open) .fab-menu, .fab-menu[hidden] + .fab { display: none; }
+.fabs.open .fab-menu { animation: unfold .15s ease-out; }
+@keyframes unfold { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { .fabs.open .fab-menu { animation: none; } .fab .icon { transition: none; } }
 
 .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 24px 0 8px; }

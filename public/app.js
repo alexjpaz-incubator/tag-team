@@ -51,6 +51,7 @@ async function change(work) {
 async function render({ fresh = true } = {}) {
   const [, page, id] = location.hash.split('/');
   sheet.open && sheet.close();
+  foldFab();
   try {
     if (fresh || !sets.length) await load();
   } catch (err) {
@@ -121,7 +122,47 @@ function findPage() {
 function clearSearch() {
   query = '';
   $('q').value = '';
+  searching(false);
 }
+
+// Swaps the top bar between its buttons and the search field.
+function searching(on) {
+  $('top').classList.toggle('searching', on);
+  $('find').setAttribute('aria-expanded', on);
+  if (on) $('q').focus();
+}
+$('find').addEventListener('click', () => searching(true));
+$('find-close').addEventListener('click', () => { clearSearch(); render({ fresh: false }); });
+$('q').addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  clearSearch();
+  render({ fresh: false });
+  $('find').focus();
+});
+$('top').addEventListener('click', (event) => {
+  const link = event.target.closest('a');
+  if (link) leaveSearch(link);
+});
+
+// ---------- the round button ----------
+
+const fabs = $('fabs');
+// Folds the page's buttons back into the round button.
+function foldFab() {
+  fabs.classList.remove('open');
+  $('fab').setAttribute('aria-expanded', false);
+}
+$('fab').addEventListener('click', () => {
+  const open = fabs.classList.toggle('open');
+  $('fab').setAttribute('aria-expanded', open);
+  if (open) bar.querySelector('.btn:not(:disabled)')?.focus();
+});
+addEventListener('click', (event) => { if (!fabs.contains(event.target)) foldFab(); });
+addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !fabs.classList.contains('open')) return;
+  foldFab();
+  $('fab').focus();
+});
 
 function setPage(set) {
   document.title = `${set.name} · Tag Team`;
@@ -617,6 +658,7 @@ app.addEventListener('change', (event) => {
 bar.addEventListener('click', (event) => {
   const el = event.target.closest('button');
   if (!el) return;
+  foldFab();
   const [, page, id] = location.hash.split('/');
   if (el.dataset.printFound !== undefined) {
     picked.clear();
