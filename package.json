@@ -1,0 +1,18 @@
+{
+  "name": "tag-team",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Labels for bins, badges and key tags: keep them in sets, make them yours and print one, a set or all of them. A PWA on Cloudflare Workers and Durable Objects.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local",
+    "deploy": "wrangler deploy",
+    "icons": "node scripts/icons.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/poppins": "^5.0.0",
+    "@mdi/js": "^7.4.47",
+    "wrangler": "^4.176.1"
+  }
+}
