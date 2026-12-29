@@ -186,6 +186,16 @@ const INSIDE = {
     if (!label.name.trim()) return strip(label, 3, 3, 24, h - 6, 5, 0.6) + writeBox(30, 3, w - 33, h - 6, 5);
     return block(label, 3, 3, 54, h - 6, 5, 42, 6.5, 0.6) + words(label, 57, 0, w - 57, h, 16.5, 4);
   },
+  // Half a page, on its side: the block on the left, the words beside it.
+  half(label, w, h) {
+    if (!label.name.trim()) return writeBox(18, 18, w - 36, h - 36, 16);
+    return block(label, 16, 16, 300, h - 32, 22, 230, 24) + words(label, 316, 0, w - 316, h, 80, 22);
+  },
+  // A quarter of a page, upright: the block on top, the words under it.
+  quarter(label, w, h) {
+    if (!label.name.trim()) return writeBox(16, 16, w - 32, h - 32, 14);
+    return block(label, 12, 12, w - 24, 290, 20, 210, 20) + words(label, 0, 302, w, h - 302, 58, 16);
+  },
   full(label, w, h) {
     if (!label.name.trim()) return writeBox(24, 24, w - 48, h - 48, 20);
     return block(label, 24, 24, w - 48, 590, 20, 440, 34) + words(label, 0, 614, w, h - 614, 160, 28);
@@ -195,7 +205,7 @@ const INSIDE = {
 function card(label, shape, x, y, w, h, radius, options = {}) {
   const small = shape === 'key';
   return `<div style="${box(x, y, w, h)}; border-radius: ${radius}px; overflow: hidden; background: ${label.ground}; ${FONT}">`
-    + texture(label, w, h, shape === 'full' ? 34 : small ? 6.5 : 11, label.block, small ? 0.12 : 0.11, small ? 0.6 : 1)
+    + texture(label, w, h, { full: 34, half: 24, quarter: 20, key: 6.5 }[shape] ?? 11, label.block, small ? 0.12 : 0.11, small ? 0.6 : 1)
     + INSIDE[shape](label, w, h, options) + '</div>';
 }
 
@@ -207,6 +217,8 @@ export const FORMATS = {
   tall: { name: 'Badge, tall', size: '2 × 3.25 in', shape: 'tall', cell: [312, 192], cols: 2, rows: 5, inset: 8, radius: 16, qr: true, turned: true, note: 'Tall badges, 2 × 3.25 in.' },
   key: { name: 'Key tag', size: '1.7 × 0.93 in', shape: 'key', cell: [163.2, 89.28], cols: 4, rows: 10, inset: 4, radius: 8, note: 'Key tag inserts, 1.7 × 0.93 in.' },
   fold: { name: 'Key tag, fold-over', size: '1.7 × 0.93 in folded', shape: 'key', cell: [163.2, 178.56], cols: 4, rows: 5, inset: 4, radius: 8, fold: true, note: 'Key tags, 1.7 × 0.93 in folded. Cut on dashes, fold on dots.' },
+  quarter: { name: 'Quarter page', size: '3.75 × 5 in', shape: 'quarter', cell: [360, 480], cols: 2, rows: 2, inset: 12, radius: 24, note: 'Quarter pages, 3.75 × 5 in.' },
+  half: { name: 'Half page', size: '7.5 × 5 in', shape: 'half', cell: [720, 480], cols: 1, rows: 2, inset: 12, radius: 28, note: 'Half pages, 7.5 × 5 in.' },
   full: { name: 'Full page', size: '7.5 × 10 in', shape: 'full', cols: 1, rows: 1 },
 };
 
