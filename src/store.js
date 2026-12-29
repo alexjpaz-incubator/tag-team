@@ -30,6 +30,9 @@ CREATE TABLE facts (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 `, `
 -- A label's own address for its QR code. Empty: the template in the settings is used (the fact 'qr-template').
 ALTER TABLE labels ADD COLUMN link TEXT NOT NULL DEFAULT '';
+`, `
+-- The address the QR codes of a set's labels are made from. Empty: the one for the whole collection is used.
+ALTER TABLE sets ADD COLUMN qr_template TEXT NOT NULL DEFAULT '';
 `];
 
 export class Store extends DurableObject {

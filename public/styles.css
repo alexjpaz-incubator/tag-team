@@ -56,7 +56,7 @@ p { margin: 0 0 8px; }
 .topbar input { flex: 1; min-width: 0; border-radius: 999px; padding-left: 18px; }
 .icon-btn { width: 48px; height: 48px; flex: none; display: grid; place-items: center; padding: 0; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); color: var(--text); cursor: pointer; }
 
-/* The drawer: where to go, and the settings */
+/* The drawer: where to go */
 .drawer {
   width: min(88vw, 360px); max-width: none; height: 100dvh; max-height: none; margin: 0 auto 0 0; padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
   border: 0; border-right: 1px solid var(--line); background: var(--bg); color: var(--text); overflow-y: auto;
@@ -71,6 +71,13 @@ p { margin: 0 0 8px; }
 .drawer nav a[aria-current=page] { background: var(--surface); border: 1px solid var(--line); color: var(--accent); }
 .drawer .btn.wide { width: 100%; margin-top: 10px; }
 code { font: inherit; font-family: ui-monospace, monospace; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 0 4px; }
+
+/* A line with a button beside it, such as a set's QR address */
+.panel { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin-top: 12px; }
+.panel > div { min-width: 0; }
+.panel p { margin: 0; }
+.panel .btn { flex: none; }
+.clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* What a search found: each label with the set it is in */
 .found button { display: grid; gap: 4px; justify-items: start; text-align: left; font: inherit; color: var(--muted); }

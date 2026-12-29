@@ -55,7 +55,7 @@ async function route(request, env) {
 
 async function everything(env) {
   const [sets, labels] = await env.DB.batch([
-    env.DB.prepare('SELECT id, name FROM sets ORDER BY position, created_at'),
+    env.DB.prepare('SELECT id, name, qr_template FROM sets ORDER BY position, created_at'),
     env.DB.prepare('SELECT id, set_id, name, icon, block, ground, pattern, link FROM labels ORDER BY position, created_at'),
   ]);
   return sets.results.map((set) => ({ ...set, labels: labels.results.filter((label) => label.set_id === set.id) }));
@@ -76,8 +76,8 @@ async function all(env) {
   return json({ sets: await everything(env), settings: await settings(env) });
 }
 
-// What is set for the whole collection. qr_template: the address each label's QR code is made from; see linkFor in
-// public/labels.js.
+// What is set for the whole collection. qr_template: the address a label's QR code is made from when its set has
+// none of its own; see linkFor in public/labels.js.
 async function settings(env) {
   const row = await env.DB.prepare("SELECT value FROM facts WHERE name = 'qr-template'").first();
   return { qr_template: row?.value ?? '' };
@@ -151,7 +151,7 @@ async function body(request) {
 }
 
 async function setOf(env, id) {
-  const set = await env.DB.prepare('SELECT id, name, position FROM sets WHERE id = ?').bind(id).first();
+  const set = await env.DB.prepare('SELECT id, name, qr_template, position FROM sets WHERE id = ?').bind(id).first();
   if (!set) throw new HttpError(404, 'That set is gone');
   return set;
 }
@@ -162,6 +162,7 @@ const labelsOf = async (env, id) => (await env.DB.prepare('SELECT id, set_id, na
 async function addSet(request, env) {
   const input = await body(request);
   const name = cleanName(input.name, 'A set');
+  const template = cleanLink(input.qr_template ?? '', 'That address');
   const labels = (Array.isArray(input.labels) ? input.labels : []).map(cleanLabel);
   if (labels.length > MAX_LABELS) throw new HttpError(400, `A set holds ${MAX_LABELS} labels at most`);
   const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM sets').first();
@@ -170,17 +171,20 @@ async function addSet(request, env) {
   const id = crypto.randomUUID();
   await env.DB.batch([
     env.DB.prepare('UPDATE sets SET position = position + 1 WHERE position >= ?').bind(at),
-    env.DB.prepare('INSERT INTO sets (id, name, position) VALUES (?, ?, ?)').bind(id, name, at),
+    env.DB.prepare('INSERT INTO sets (id, name, qr_template, position) VALUES (?, ?, ?, ?)').bind(id, name, template, at),
     ...labels.map((label, i) => insertLabel(env, id, label, i)),
   ]);
-  return json({ set: { id, name, labels: await labelsOf(env, id) } }, 201);
+  return json({ set: { id, name, qr_template: template, labels: await labelsOf(env, id) } }, 201);
 }
 
+// Changes a set's name, the address its QR codes are made from, or both. What isn't sent stays.
 async function renameSet(request, env, id) {
-  await setOf(env, id);
-  const name = cleanName((await body(request)).name, 'A set');
-  await env.DB.prepare('UPDATE sets SET name = ? WHERE id = ?').bind(name, id).run();
-  return json({ set: { id, name } });
+  const old = await setOf(env, id);
+  const input = await body(request);
+  const name = input.name === undefined ? old.name : cleanName(input.name, 'A set');
+  const template = input.qr_template === undefined ? old.qr_template : cleanLink(input.qr_template, 'That address');
+  await env.DB.prepare('UPDATE sets SET name = ?, qr_template = ? WHERE id = ?').bind(name, template, id).run();
+  return json({ set: { id, name, qr_template: template } });
 }
 
 async function deleteSet(env, id) {
